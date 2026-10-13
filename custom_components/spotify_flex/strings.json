@@ -1,0 +1,32 @@
+{
+  "title": "Spotify Flex",
+  "config": {
+    "step": {
+      "reauth_confirm": {
+        "title": "Spotify erneut verbinden",
+        "description": "Bitte das Spotify-Konto {account} erneut autorisieren."
+      }
+    },
+    "abort": {
+      "already_configured": "Dieses Spotify-Konto ist bereits eingerichtet.",
+      "access_denied": "Spotify verweigert den Zugriff. Premium, App-Zugang und zugelassene Benutzer im Entwickler-Dashboard prüfen.",
+      "connection_error": "Spotify ist derzeit nicht erreichbar.",
+      "reauth_account_mismatch": "Bitte dasselbe Spotify-Konto auswählen.",
+      "reauth_successful": "Spotify-Anmeldung erneuert.",
+      "oauth_error": "Spotify-Anmeldung fehlgeschlagen.",
+      "user_rejected_authorize": "Spotify-Zugriff nicht erteilt.",
+      "missing_configuration": "Bitte zuerst Spotify-Anwendungszugangsdaten hinterlegen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Spotify-Flex-Abfrageintervall",
+        "description": "Längere Intervalle verringern API-Anfragen.",
+        "data": {
+          "poll_interval": "Abfrageintervall in Sekunden (30–3600)"
+        }
+      }
+    }
+  }
+}

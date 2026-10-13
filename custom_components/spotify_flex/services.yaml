@@ -1,0 +1,557 @@
+{
+  "api_request": {
+    "name": "Api Request",
+    "description": "Beliebigen Spotify-Web-API-Endpunkt aufrufen. Antworten können als response_variable verwendet werden.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "params": {
+        "name": "Abfrageparameter",
+        "selector": {
+          "object": {}
+        }
+      },
+      "body": {
+        "name": "JSON-Inhalt",
+        "selector": {
+          "object": {}
+        }
+      },
+      "raw_body": {
+        "name": "Rohinhalt (z. B. Base64-Cover)",
+        "selector": {
+          "text": {
+            "multiline": true
+          }
+        }
+      },
+      "content_type": {
+        "name": "Inhaltstyp",
+        "selector": {
+          "text": {}
+        }
+      },
+      "method": {
+        "name": "HTTP-Methode",
+        "default": "GET",
+        "selector": {
+          "select": {
+            "options": [
+              "GET",
+              "POST",
+              "PUT",
+              "DELETE"
+            ]
+          }
+        }
+      },
+      "endpoint": {
+        "name": "Endpunkt",
+        "required": true,
+        "example": "/me/playlists",
+        "selector": {
+          "text": {}
+        }
+      }
+    }
+  },
+  "api_operation": {
+    "name": "Api Operation",
+    "description": "Eine dokumentierte API-Funktion über den Endpunkt-Katalog aufrufen.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "params": {
+        "name": "Abfrageparameter",
+        "selector": {
+          "object": {}
+        }
+      },
+      "body": {
+        "name": "JSON-Inhalt",
+        "selector": {
+          "object": {}
+        }
+      },
+      "raw_body": {
+        "name": "Rohinhalt (z. B. Base64-Cover)",
+        "selector": {
+          "text": {
+            "multiline": true
+          }
+        }
+      },
+      "content_type": {
+        "name": "Inhaltstyp",
+        "selector": {
+          "text": {}
+        }
+      },
+      "operation": {
+        "name": "API-Funktion",
+        "required": true,
+        "selector": {
+          "select": {
+            "options": [
+              "get_album",
+              "get_albums",
+              "get_album_tracks",
+              "get_saved_albums",
+              "save_albums",
+              "remove_albums",
+              "check_saved_albums",
+              "get_new_releases",
+              "get_artist",
+              "get_artists",
+              "get_artist_albums",
+              "get_artist_top_tracks",
+              "get_related_artists",
+              "get_audiobook",
+              "get_audiobooks",
+              "get_audiobook_chapters",
+              "get_saved_audiobooks",
+              "save_audiobooks",
+              "remove_audiobooks",
+              "check_saved_audiobooks",
+              "get_categories",
+              "get_category",
+              "get_chapter",
+              "get_chapters",
+              "get_episode",
+              "get_episodes",
+              "get_saved_episodes",
+              "save_episodes",
+              "remove_episodes",
+              "check_saved_episodes",
+              "get_genre_seeds",
+              "save_library_items",
+              "remove_library_items",
+              "check_library_items",
+              "get_markets",
+              "get_playback",
+              "transfer_playback",
+              "get_devices",
+              "get_current_track",
+              "play",
+              "pause",
+              "next_track",
+              "previous_track",
+              "seek",
+              "set_repeat",
+              "set_volume",
+              "set_shuffle",
+              "get_recently_played",
+              "get_queue",
+              "add_to_queue",
+              "get_playlist",
+              "edit_playlist",
+              "get_playlist_items",
+              "replace_or_reorder_playlist_items",
+              "add_playlist_items",
+              "remove_playlist_items",
+              "get_playlist_tracks_legacy",
+              "replace_or_reorder_playlist_tracks_legacy",
+              "add_playlist_tracks_legacy",
+              "remove_playlist_tracks_legacy",
+              "get_my_playlists",
+              "create_playlist",
+              "get_user_playlists",
+              "create_user_playlist_legacy",
+              "get_featured_playlists",
+              "get_category_playlists",
+              "get_playlist_images",
+              "upload_playlist_image",
+              "search",
+              "get_show",
+              "get_shows",
+              "get_show_episodes",
+              "get_saved_shows",
+              "save_shows",
+              "remove_shows",
+              "check_saved_shows",
+              "get_track",
+              "get_tracks",
+              "get_saved_tracks",
+              "save_tracks",
+              "remove_tracks",
+              "check_saved_tracks",
+              "get_audio_features",
+              "get_several_audio_features",
+              "get_audio_analysis",
+              "get_recommendations",
+              "get_profile",
+              "get_top_items",
+              "get_user",
+              "follow_playlist",
+              "unfollow_playlist",
+              "get_followed_artists",
+              "follow_artists_or_users",
+              "unfollow_artists_or_users",
+              "check_followed_artists_or_users",
+              "check_followed_playlist"
+            ],
+            "mode": "dropdown"
+          }
+        }
+      },
+      "identifier": {
+        "name": "Spotify-ID",
+        "selector": {
+          "text": {}
+        }
+      }
+    }
+  },
+  "search": {
+    "name": "Search",
+    "description": "Spotify nach Medien durchsuchen.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "query": {
+        "name": "Query",
+        "selector": {
+          "text": {}
+        }
+      },
+      "types": {
+        "name": "Types",
+        "selector": {
+          "text": {}
+        }
+      },
+      "offset": {
+        "name": "Offset",
+        "selector": {
+          "number": {
+            "min": 0,
+            "max": 100000,
+            "mode": "box"
+          }
+        }
+      }
+    }
+  },
+  "create_playlist": {
+    "name": "Create Playlist",
+    "description": "Eine neue eigene Playlist erstellen.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "name": {
+        "name": "Name",
+        "selector": {
+          "text": {}
+        }
+      },
+      "description": {
+        "name": "Description",
+        "selector": {
+          "text": {}
+        }
+      },
+      "public": {
+        "name": "Public",
+        "selector": {
+          "boolean": {}
+        }
+      }
+    }
+  },
+  "edit_playlist": {
+    "name": "Edit Playlist",
+    "description": "Name, Beschreibung und Sichtbarkeit einer eigenen Playlist ändern.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "playlist_id": {
+        "name": "Playlist Id",
+        "selector": {
+          "text": {}
+        }
+      },
+      "name": {
+        "name": "Name",
+        "selector": {
+          "text": {}
+        }
+      },
+      "description": {
+        "name": "Description",
+        "selector": {
+          "text": {}
+        }
+      },
+      "public": {
+        "name": "Public",
+        "selector": {
+          "boolean": {}
+        }
+      },
+      "collaborative": {
+        "name": "Collaborative",
+        "selector": {
+          "boolean": {}
+        }
+      }
+    }
+  },
+  "playlist_add": {
+    "name": "Playlist Add",
+    "description": "Titel/Episoden zu einer eigenen Playlist hinzufügen.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "playlist_id": {
+        "name": "Playlist Id",
+        "selector": {
+          "text": {}
+        }
+      },
+      "uris": {
+        "name": "Uris",
+        "selector": {
+          "object": {}
+        }
+      },
+      "position": {
+        "name": "Position",
+        "selector": {
+          "number": {
+            "min": 0,
+            "max": 100000,
+            "mode": "box"
+          }
+        }
+      }
+    }
+  },
+  "playlist_remove": {
+    "name": "Playlist Remove",
+    "description": "Titel/Episoden aus einer eigenen Playlist entfernen.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "playlist_id": {
+        "name": "Playlist Id",
+        "selector": {
+          "text": {}
+        }
+      },
+      "uris": {
+        "name": "Uris",
+        "selector": {
+          "object": {}
+        }
+      }
+    }
+  },
+  "playlist_reorder": {
+    "name": "Playlist Reorder",
+    "description": "Titel innerhalb einer Playlist verschieben.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "playlist_id": {
+        "name": "Playlist Id",
+        "selector": {
+          "text": {}
+        }
+      },
+      "range_start": {
+        "name": "Range Start",
+        "selector": {
+          "number": {
+            "min": 0,
+            "max": 100000,
+            "mode": "box"
+          }
+        }
+      },
+      "insert_before": {
+        "name": "Insert Before",
+        "selector": {
+          "number": {
+            "min": 0,
+            "max": 100000,
+            "mode": "box"
+          }
+        }
+      },
+      "range_length": {
+        "name": "Range Length",
+        "selector": {
+          "number": {
+            "min": 0,
+            "max": 100000,
+            "mode": "box"
+          }
+        }
+      }
+    }
+  },
+  "save_item": {
+    "name": "Save Item",
+    "description": "Medium in der Spotify-Bibliothek speichern.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "uri": {
+        "name": "Uri",
+        "selector": {
+          "text": {}
+        }
+      }
+    }
+  },
+  "remove_item": {
+    "name": "Remove Item",
+    "description": "Medium aus der Spotify-Bibliothek entfernen.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "uri": {
+        "name": "Uri",
+        "selector": {
+          "text": {}
+        }
+      }
+    }
+  },
+  "like_current": {
+    "name": "Like Current",
+    "description": "Aktuellen Titel in der Bibliothek speichern.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      }
+    }
+  },
+  "unlike_current": {
+    "name": "Unlike Current",
+    "description": "Aktuellen Titel aus der Bibliothek entfernen.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      }
+    }
+  },
+  "queue_add": {
+    "name": "Queue Add",
+    "description": "Titel/Episode zur Wiedergabewarteschlange hinzufügen.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      },
+      "uri": {
+        "name": "Uri",
+        "selector": {
+          "text": {}
+        }
+      }
+    }
+  },
+  "refresh": {
+    "name": "Refresh",
+    "description": "Geräte und Status aktualisieren sowie Mediencache leeren.",
+    "fields": {
+      "entry_id": {
+        "name": "Spotify-Konto",
+        "description": "Optional bei genau einem eingerichteten Konto.",
+        "selector": {
+          "config_entry": {
+            "integration": "spotify_flex"
+          }
+        }
+      }
+    }
+  }
+}
