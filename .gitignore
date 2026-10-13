@@ -1,12 +1,6 @@
 __pycache__/
-*.py[cod]
-.venv/
-.env
-.env.*
-!.env.example
-*.log
-library_helpers/
-tests/browser/
-tests/tmp/
-tests/preview_card.cjs
+*.pyc
+.pytest_cache/
+node_modules/
 *.zip
+.DS_Store

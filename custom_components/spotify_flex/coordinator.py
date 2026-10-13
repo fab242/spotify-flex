@@ -1,65 +1,137 @@
-"""One bounded polling coordinator per account; library loads only on demand."""
-from datetime import timedelta
+"""Polling of playback state and Connect devices for one Spotify account.
+
+Library browsing never depends on this coordinator: no devices, a 403 on
+the player endpoints or a temporary API failure must not make playlists
+unusable. Only HTTP 401 (after HA's own token refresh) triggers reauth.
+"""
+from __future__ import annotations
+
 import logging
+import time
+from datetime import timedelta
+from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .api import SpotifyAPIError
-from .const import DOMAIN
+from .api import SpotifyAuthError, SpotifyClient, SpotifyError, SpotifyRateLimited
+from .const import (
+    CONF_DEVICE_INTERVAL, CONF_PLAYER_INTERVAL, DEFAULT_DEVICE_INTERVAL, DEFAULT_PLAYER_INTERVAL,
+    DOMAIN, LEGACY_POLL_INTERVAL,
+)
+from .normalize import normalize
 
 _LOGGER = logging.getLogger(__name__)
+SELECTION_GRACE = 15  # s: an explicit device choice wins over a stale playback answer
 
 
-class SpotifyFlexCoordinator(DataUpdateCoordinator):
-    def __init__(self, hass, entry, api):
-        super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry,
-                         update_interval=timedelta(seconds=entry.options.get("poll_interval", 30)))
-        self.api = api
+class SpotifyFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, api: SpotifyClient, profile: dict) -> None:
+        opts = entry.options
+        player = int(opts.get(CONF_PLAYER_INTERVAL, opts.get(LEGACY_POLL_INTERVAL, DEFAULT_PLAYER_INTERVAL)))
+        self.device_interval = int(opts.get(CONF_DEVICE_INTERVAL, DEFAULT_DEVICE_INTERVAL))
+        super().__init__(
+            hass, _LOGGER, name=f"{DOMAIN}_{entry.unique_id}",
+            update_interval=timedelta(seconds=max(10, player)), config_entry=entry,
+        )
         self.entry = entry
-        self.profile = {}
-        self.devices = []
-        self.selected_device = None
-        self._devices_at = 0.0
-        self.device_error = ""
+        self.api = api
+        self.profile = profile
+        self.devices: list[dict] = []
+        self.devices_at = 0.0
+        self.device_error: str | None = None
+        self.player_error: str | None = None
+        self.player_forbidden = False
+        self.selected_device: str | None = None
+        self._selected_at = 0.0
 
-    async def _async_update_data(self):
-        import time
-        try:
-            if not self.profile:
-                self.profile = await self.api.page("/me") or {}
-            playback = await self.api.request("GET", "/me/player") or {}
-            if time.monotonic() - self._devices_at >= 60:
-                try:
-                    result = await self.api.request("GET", "/me/player/devices") or {}
-                    self.devices = result.get("devices", [])
-                    self.device_error = ""
-                except SpotifyAPIError as error:
-                    if error.status not in (403, 429):
-                        raise
-                    self.device_error = str(error)
-                self._devices_at = time.monotonic()
-            device = playback.get("device")
-            if device and device.get("id") and not any(item.get("id") == device["id"] for item in self.devices):
-                self.devices.append(device)
-            if device and device.get("is_active"):
-                self.selected_device = device.get("id")
-            return playback
-        except SpotifyAPIError as error:
-            if error.status == 401:
-                raise ConfigEntryAuthFailed(str(error)) from error
-            raise UpdateFailed(str(error)) from error
+    # ------------------------------------------------------------ helpers
+    def select_device(self, device_id: str) -> None:
+        self.selected_device = device_id
+        self._selected_at = time.monotonic()
 
-    def source_options(self):
-        """Duplicate names remain selectable through an ID suffix."""
-        names = [device.get("name", "Spotify-Gerät") for device in self.devices]
-        result = {}
-        for device in self.devices:
-            if not device.get("id") or device.get("is_restricted"):
-                continue
-            name = device.get("name", "Spotify-Gerät")
-            if names.count(name) > 1:
-                name += " · " + device["id"][-6:]
-            result[name] = device["id"]
+    def force_devices(self) -> None:
+        self.devices_at = 0.0
+
+    def reset_errors(self) -> None:
+        self.player_forbidden = False
+        self.player_error = None
+        self.device_error = None
+        self.force_devices()
+
+    def device_name(self, device_id: str | None) -> str | None:
+        return next((d["name"] for d in self.devices if d["id"] == device_id), None)
+
+    def source_options(self) -> dict[str, str]:
+        """Display name -> device id; duplicate names get a suffix."""
+        result: dict[str, str] = {}
+        for dev in self.devices:
+            name = dev["name"]
+            if name in result:
+                name = f"{name} ({dev['type']})"
+            result[name] = dev["id"]
         return result
 
+    def target_device(self, explicit: str | None = None) -> str | None:
+        """Device for a command: explicit > fresh selection > active > selected."""
+        if explicit:
+            return explicit
+        active = next((d["id"] for d in self.devices if d["is_active"]), None)
+        playback = (self.data or {}).get("playback") or {}
+        current = (playback.get("device") or {}).get("id")
+        if self.selected_device and time.monotonic() - self._selected_at < SELECTION_GRACE:
+            return self.selected_device
+        return current or active or self.selected_device
+
+    # ------------------------------------------------------------- update
+    async def _async_update_data(self) -> dict[str, Any]:
+        previous = self.data or {}
+        playback = previous.get("playback")
+        now = time.monotonic()
+
+        if now - self.devices_at >= self.device_interval or not self.devices_at:
+            try:
+                self.devices = await self.api.devices()
+                self.device_error = None if self.devices else "Spotify meldet keine Wiedergabegeräte."
+                self.devices_at = now
+            except SpotifyAuthError as err:
+                raise ConfigEntryAuthFailed(str(err)) from err
+            except SpotifyRateLimited as err:
+                self.device_error = str(err)
+            except SpotifyError as err:
+                self.device_error = str(err)
+                self.devices_at = now  # do not hammer on persistent errors
+
+        if not self.player_forbidden:
+            try:
+                playback = await self.api.playback()
+                self.player_error = None
+            except SpotifyAuthError as err:
+                raise ConfigEntryAuthFailed(str(err)) from err
+            except SpotifyRateLimited as err:
+                self.player_error = str(err)
+            except SpotifyError as err:
+                self.player_error = str(err)
+                if err.status == 403:
+                    # e.g. no Premium / app not allowed: stop polling until manual refresh
+                    self.player_forbidden = True
+                    playback = None
+
+        if playback:
+            dev = playback.get("device") or {}
+            if dev.get("id"):
+                fresh_choice = self.selected_device and now - self._selected_at < SELECTION_GRACE
+                if not fresh_choice:
+                    self.selected_device = dev["id"]
+                if dev["id"] not in {d["id"] for d in self.devices}:
+                    self.force_devices()  # a new device appeared
+        elif self.selected_device and self.selected_device not in {d["id"] for d in self.devices}:
+            self.selected_device = None
+
+        return {
+            "playback": playback,
+            "item": normalize((playback or {}).get("item")),
+            "fetched_at": time.time(),
+        }

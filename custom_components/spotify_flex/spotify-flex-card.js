@@ -1,137 +1,542 @@
-/* Spotify Flex: dependency-free, responsive Lovelace library card. */
+/* Spotify Flex card 1.0.0 – light neumorphic Spotify remote + library browser.
+ * Data comes only from the spotify_flex WebSocket API and the real
+ * media_player entity. No fake devices, no fake playback.
+ */
+const CARD_VERSION = "1.0.0";
+const LOAD_TIMEOUT = 30000;
+const TABS = [
+  { node: "playlists", label: "Playlists", icon: "mdi:playlist-music" },
+  { node: "liked", label: "Lieblingssongs", icon: "mdi:heart" },
+  { node: "albums", label: "Alben", icon: "mdi:album" },
+  { node: "root", label: "Mehr", icon: "mdi:dots-horizontal" },
+];
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (s) => {
+  if (!Number.isFinite(s) || s < 0) return "0:00";
+  s = Math.floor(s);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+const withTimeout = (promise, ms = LOAD_TIMEOUT) =>
+  Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error("Spotify antwortet nicht (Zeitüberschreitung).")), ms))]);
+
+const STYLE = `
+:host {
+  --sf-surface: var(--spotify-flex-surface, #E4E8EE);
+  --sf-hi: var(--spotify-flex-light, #FFFFFF);
+  --sf-lo: var(--spotify-flex-dark, #B9C1CD);
+  --sf-ink: var(--spotify-flex-ink, #2B3340);
+  --sf-muted: var(--spotify-flex-muted, #6B7686);
+  --sf-accent: var(--spotify-flex-accent, #1E9E55);
+  --sf-warn: #B4532A;
+  --sf-raise: 6px 6px 12px var(--sf-lo), -6px -6px 12px var(--sf-hi);
+  --sf-raise-s: 3px 3px 6px var(--sf-lo), -3px -3px 6px var(--sf-hi);
+  --sf-inset: inset 3px 3px 6px var(--sf-lo), inset -3px -3px 6px var(--sf-hi);
+  display: block;
+}
+ha-card {
+  background: var(--sf-surface); color: var(--sf-ink); border: none; border-radius: 24px;
+  box-shadow: var(--sf-raise); padding: 16px; overflow: hidden; font-family: var(--ha-font-family-body, inherit);
+}
+button { font: inherit; color: inherit; border: none; background: var(--sf-surface); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 2px; }
+button[disabled] { opacity: .45; cursor: default; }
+ha-icon { --mdc-icon-size: 20px; display: flex; }
+
+.now { display: grid; grid-template-columns: 88px 1fr; gap: 14px; align-items: center; }
+.well { position: relative; width: 88px; height: 88px; border-radius: 20px; box-shadow: var(--sf-inset); padding: 6px; box-sizing: border-box; }
+.well img, .well .ph { width: 100%; height: 100%; border-radius: 15px; object-fit: cover; display: block; }
+.well .ph { display: flex; align-items: center; justify-content: center; color: var(--sf-muted); }
+.well .ph ha-icon { --mdc-icon-size: 34px; }
+.meta { min-width: 0; }
+.title { font-size: 1.05rem; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artist { font-size: .88rem; color: var(--sf-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 10px 5px 8px;
+  border-radius: 999px; box-shadow: var(--sf-raise-s); font-size: .8rem; }
+.chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip ha-icon { --mdc-icon-size: 16px; color: var(--sf-accent); }
+.chip.none ha-icon { color: var(--sf-warn); }
+
+.groove { height: 8px; border-radius: 8px; box-shadow: var(--sf-inset); position: relative; margin: 16px 2px 4px; cursor: pointer; }
+.groove .fill { position: absolute; inset: 2px auto 2px 2px; border-radius: 6px; background: var(--sf-accent); max-width: calc(100% - 4px); }
+.times { display: flex; justify-content: space-between; font-size: .72rem; color: var(--sf-muted); font-variant-numeric: tabular-nums; }
+
+.controls { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 4px; }
+.ctl { width: 40px; height: 40px; border-radius: 50%; box-shadow: var(--sf-raise-s); display: flex; align-items: center; justify-content: center; color: var(--sf-muted); }
+.ctl.on { color: var(--sf-accent); box-shadow: var(--sf-inset); }
+.ctl:active { box-shadow: var(--sf-inset); }
+.play { width: 60px; height: 60px; box-shadow: var(--sf-raise); color: var(--sf-accent); }
+.play ha-icon { --mdc-icon-size: 30px; }
+.vol { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--sf-muted); }
+.vol input { flex: 1; -webkit-appearance: none; appearance: none; height: 8px; border-radius: 8px; box-shadow: var(--sf-inset); background: transparent; }
+.vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--sf-surface); box-shadow: var(--sf-raise-s); }
+.vol input::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; border: none; background: var(--sf-surface); box-shadow: var(--sf-raise-s); }
+
+.devices { margin-top: 12px; border-radius: 16px; box-shadow: var(--sf-inset); padding: 8px; }
+.dev { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 12px; text-align: left; background: transparent; }
+.dev.active { color: var(--sf-accent); font-weight: 600; }
+.dev small { color: var(--sf-muted); font-weight: 400; margin-left: auto; }
+.hint { font-size: .82rem; color: var(--sf-muted); padding: 6px 8px; line-height: 1.4; }
+.linkbtn { display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 10px; box-shadow: var(--sf-raise-s); font-size: .8rem; margin: 4px 8px 4px; }
+
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr) 44px; gap: 6px; margin-top: 16px; padding: 5px; border-radius: 16px; box-shadow: var(--sf-inset); }
+.tab { border-radius: 12px; padding: 8px 4px; font-size: .78rem; display: flex; flex-direction: column; align-items: center; gap: 2px; background: transparent; color: var(--sf-muted); min-width: 0; }
+.tab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tab.sel { background: var(--sf-surface); box-shadow: var(--sf-raise-s); color: var(--sf-ink); }
+.tab.sel ha-icon { color: var(--sf-accent); }
+.search { display: flex; gap: 8px; margin-top: 12px; }
+.search input { flex: 1; min-width: 0; border: none; background: var(--sf-surface); color: var(--sf-ink); box-shadow: var(--sf-inset); border-radius: 12px; padding: 10px 12px; font: inherit; }
+
+.head { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; min-height: 36px; }
+.head .h { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list { max-height: var(--spotify-flex-list-height, 420px); overflow-y: auto; margin: 0 -4px; padding: 2px 4px 4px; overscroll-behavior: contain; }
+.row { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 6px; border-radius: 14px; background: transparent; text-align: left; }
+.row:hover { box-shadow: var(--sf-raise-s); }
+.row.current .n { color: var(--sf-accent); }
+.row img, .row .ic { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; }
+.row .ic { display: flex; align-items: center; justify-content: center; box-shadow: var(--sf-inset); color: var(--sf-muted); }
+.row .ic.round, .row img.round { border-radius: 50%; }
+.row .n { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .s { font-size: .78rem; color: var(--sf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .t { min-width: 0; }
+.row .tail { color: var(--sf-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.row[disabled] .n { color: var(--sf-muted); }
+.more { width: 100%; padding: 10px; border-radius: 12px; box-shadow: var(--sf-raise-s); margin-top: 8px; font-size: .85rem; }
+.msg { padding: 14px 8px; font-size: .86rem; color: var(--sf-muted); line-height: 1.45; }
+.msg.err { color: var(--sf-warn); }
+.toast { margin-top: 10px; font-size: .8rem; padding: 8px 10px; border-radius: 10px; box-shadow: var(--sf-inset); }
+.toast.err { color: var(--sf-warn); }
+.spin { animation: sf-rot 1s linear infinite; }
+@keyframes sf-rot { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+@media (max-width: 420px) {
+  ha-card { padding: 12px; border-radius: 20px; }
+  .now { grid-template-columns: 72px 1fr; }
+  .well { width: 72px; height: 72px; }
+  .tab span { font-size: .7rem; }
+}
+`;
+
 class SpotifyFlexCard extends HTMLElement {
   constructor() {
-    super(); this.attachShadow({mode:'open'}); this.history=[]; this.nodes=[];
-    this.page=null; this.loading=false; this.generation=0;
+    super();
+    this.attachShadow({ mode: "open" });
+    this._stack = [];
+    this._page = null;
+    this._loading = false;
+    this._error = null;
+    this._tab = "playlists";
+    this._busy = new Set();
+    this._showDevices = false;
+    this._devices = null;
+    this._toast = null;
+    this._query = "";
+    this._built = false;
+    this._sig = "";
   }
-  setConfig(config) { this.config=config; if(this.shadowRoot.childElementCount) this.mount(); }
-  getCardSize() { return 8; }
-  getGridOptions() { return {columns:12, rows:8, min_columns:6, min_rows:5}; }
+
+  static getStubConfig(hass) {
+    const entity = Object.keys(hass?.states || {}).find((e) => e.startsWith("media_player.spotify_flex_"));
+    return { entity: entity || "media_player.spotify_flex" };
+  }
+
+  static async getConfigElement() { return undefined; }
+
+  setConfig(config) {
+    if (!config || !config.entity || !String(config.entity).startsWith("media_player.")) {
+      throw new Error("Bitte 'entity' mit der Spotify-Flex-Player-Entität angeben (media_player.…).");
+    }
+    this._config = { ...config };
+    this._tab = config.start || "playlists";
+  }
+
+  getCardSize() { return 9; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+
   set hass(hass) {
-    this._hass=hass;
-    if(!this.shadowRoot.childElementCount) this.mount();
-    this.updatePlayer();
-    if(!this.started && !this.initializing) this.initialize();
-  }
-  el(selector) { return this.shadowRoot.querySelector(selector); }
-  async initialize() {
-    this.initializing=true;
-    try {
-      const accounts=await this._hass.callWS({type:'spotify_flex/accounts'});
-      const state=this.config.entity && this._hass.states[this.config.entity];
-      this.entryId=this.config.entry_id || state?.attributes.spotify_flex_entry_id || (accounts.length===1 ? accounts[0].entry_id : null);
-      if(!this.entryId) throw new Error('Spotify Flex zuerst unter Geräte & Dienste einrichten. Bei mehreren Konten entry_id in der Karte festlegen.');
-      this.started=true; this.updatePlayer(); await this.load('flex:root');
-    } catch(error) { this.message(error.code==='unknown_command' ? 'Spotify Flex ist noch nicht aktiv. Home Assistant neu starten und Spotify Flex unter Geräte & Dienste einrichten.' : error.message||String(error)); }
-    finally { this.initializing=false; }
-  }
-  get player() {
-    if(this.config.entity) return this._hass.states[this.config.entity];
-    return Object.values(this._hass.states).find(state=>state.entity_id.startsWith('media_player.') && state.attributes.spotify_flex_entry_id===this.entryId);
-  }
-  mount() {
-    this.shadowRoot.innerHTML=`
-    <style>
-      :host{display:block;min-width:0;--sf-bg:#e9edf1;--sf-dark:#c6cbd1;--sf-text:#293545;--sf-muted:#667488;--sf-green:#16a65c}
-      *{box-sizing:border-box}ha-card{background:var(--sf-bg);border:0;border-radius:28px;box-shadow:-7px -7px 14px #fff,7px 7px 14px var(--sf-dark);padding:20px;color:var(--sf-text);overflow:hidden}
-      header,.now,.controls,.search,.bar,.row,.actions{display:flex;align-items:center;gap:10px}header{justify-content:space-between;margin-bottom:16px}h2{font-size:21px;margin:0}ha-icon{--mdc-icon-size:22px;flex:0 0 22px}
-      button,select,input,textarea{font:inherit;color:inherit;border:0;outline:0}button,select{background:var(--sf-bg);border-radius:14px;box-shadow:-4px -4px 8px #fff,4px 4px 8px var(--sf-dark);cursor:pointer;padding:10px}button{min-height:42px}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--sf-green);outline-offset:2px}button:active{box-shadow:inset 3px 3px 6px var(--sf-dark),inset -3px -3px 6px #fff}button:disabled{opacity:.5;cursor:wait}.circle{border-radius:50%;width:44px;height:44px;display:grid;place-items:center;padding:0}
-      .now img{width:72px;height:72px;object-fit:cover;border-radius:18px;box-shadow:4px 4px 8px var(--sf-dark)}.now img:not([src]){display:none}.meta{min-width:0;flex:1}.title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.artist,.muted{font-size:13px;color:var(--sf-muted)}.artist{margin-top:5px}.device{width:100%;margin-top:10px;min-width:0}.controls{justify-content:center;margin:17px 0;flex-wrap:wrap}.play{width:56px;height:56px;color:var(--sf-green)}input,textarea{width:100%;min-width:0;background:var(--sf-bg);padding:12px 14px;border-radius:16px;box-shadow:inset 4px 4px 8px var(--sf-dark),inset -4px -4px 8px #fff}.search{margin:14px 0}.search input{flex:1}.bar{justify-content:space-between;margin:15px 0 10px}.bar strong{font-size:15px;min-width:0;overflow-wrap:anywhere}
-      .library{border-radius:20px;padding:10px;background:var(--sf-bg);box-shadow:inset 5px 5px 10px var(--sf-dark),inset -5px -5px 10px #fff;max-height:440px;min-height:150px;overflow:auto;scrollbar-width:thin}.row{padding:9px 5px;border-bottom:1px solid #c6cbd155}.row:last-child{border:0}.row img{width:42px;height:42px;object-fit:cover;border-radius:10px}.row .label{flex:1;min-width:0;cursor:pointer;background:transparent;box-shadow:none;text-align:left;padding:0}.row .label span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .small{font-size:12px;color:var(--sf-muted);margin-top:3px}.row .circle{width:36px;height:36px;min-height:36px}.row .cover-icon{width:42px;color:var(--sf-green);display:grid;place-items:center}.actions{flex-wrap:wrap;margin-top:12px}.actions button{font-size:12px;min-height:36px;padding:8px 10px}.message{font-size:13px;color:var(--sf-muted);white-space:pre-wrap;margin-top:10px;overflow-wrap:anywhere}.volume{box-shadow:none;padding:0;height:22px;accent-color:var(--sf-green)}.volume-wrap{display:flex;align-items:center;gap:8px;margin-top:10px}.volume-wrap input{flex:1}.active{color:var(--sf-green);box-shadow:inset 3px 3px 6px var(--sf-dark),inset -3px -3px 6px #fff}
-      details{margin-top:15px;font-size:12px}summary{cursor:pointer;color:var(--sf-muted)}.advanced{display:grid;gap:10px;padding-top:12px}.advanced textarea{min-height:65px;font-family:monospace;font-size:12px}.advanced select{width:100%}.api-result{max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;margin:0}
-      @media(max-width:480px){ha-card{padding:15px;border-radius:24px}.controls{gap:8px}.circle{width:40px;height:40px;min-height:40px}.library{max-height:360px}.now img{width:60px;height:60px}.row{gap:8px}.actions{gap:7px}}
-    </style>
-    <ha-card>
-      <header><h2>Spotify</h2><button class="circle" id="refresh" title="Aktualisieren" aria-label="Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button></header>
-      <div class="now"><img id="cover" alt="Albumcover"><div class="meta"><div class="title" id="track">Keine Wiedergabe</div><div class="artist" id="artist"></div></div><button class="circle" id="like" title="Aktuellen Titel speichern" aria-label="Aktuellen Titel speichern"><ha-icon icon="mdi:heart-outline"></ha-icon></button></div>
-      <select class="device" id="device" aria-label="Spotify-Wiedergabegerät"></select>
-      <div class="controls">
-        <button class="circle" id="shuffle" title="Zufallswiedergabe" aria-label="Zufallswiedergabe"><ha-icon icon="mdi:shuffle"></ha-icon></button>
-        <button class="circle" id="previous" title="Vorheriger Titel" aria-label="Vorheriger Titel"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
-        <button class="circle play" id="play" title="Wiedergabe/Pause" aria-label="Wiedergabe/Pause"><ha-icon icon="mdi:play"></ha-icon></button>
-        <button class="circle" id="next" title="Nächster Titel" aria-label="Nächster Titel"><ha-icon icon="mdi:skip-next"></ha-icon></button>
-        <button class="circle" id="repeat" title="Wiederholung" aria-label="Wiederholung"><ha-icon icon="mdi:repeat"></ha-icon></button>
-      </div>
-      <div class="volume-wrap"><ha-icon icon="mdi:volume-medium"></ha-icon><input id="volume" class="volume" type="range" min="0" max="100" step="1" aria-label="Lautstärke"></div>
-      <div class="search"><input id="query" placeholder="Titel, Künstler, Alben oder Playlists suchen" aria-label="Spotify durchsuchen"><button class="circle" id="search" title="Suchen" aria-label="Suchen"><ha-icon icon="mdi:magnify"></ha-icon></button></div>
-      <div class="bar"><button class="circle" id="back" title="Zurück" aria-label="Zurück"><ha-icon icon="mdi:arrow-left"></ha-icon></button><strong id="folder">Bibliothek</strong><button class="circle" id="home" title="Bibliothek" aria-label="Bibliothek"><ha-icon icon="mdi:bookshelf"></ha-icon></button></div>
-      <div class="library" id="library"></div>
-      <div class="actions"><button id="new-playlist">Neue Playlist</button><button id="playlist-edit" hidden>Playlist bearbeiten</button><button id="playlist-play" hidden>Playlist abspielen</button></div>
-      <div class="message" id="message" role="status" aria-live="polite"></div>
-      <details id="api-details"><summary>API-Funktionen</summary><div class="advanced"><select id="operation" aria-label="API-Funktion"></select><input id="identifier" placeholder="Spotify-ID (falls erforderlich)" aria-label="Spotify-ID"><textarea id="params" placeholder="Abfrageparameter als JSON, z. B. {}" aria-label="Abfrageparameter"></textarea><textarea id="body" placeholder="Anfrageinhalt als JSON (falls erforderlich)" aria-label="Anfrageinhalt"></textarea><button id="api-run">API-Funktion ausführen</button><pre class="api-result" id="api-result"></pre></div></details>
-    </ha-card>`;
-    const bind=(id,fn)=>this.el('#'+id).addEventListener('click',()=>this.guard(fn));
-    bind('refresh',async()=>{await this._hass.callService('spotify_flex','refresh',{entry_id:this.entryId});await this.load(this.currentId||'flex:root',false);});
-    bind('home',()=>{this.history=[];return this.load('flex:root',false);});
-    bind('back',()=>this.load(this.history.pop()||'flex:root',false));
-    bind('search',()=>this.search());this.el('#query').addEventListener('keydown',e=>{if(e.key==='Enter')this.guard(()=>this.search());});
-    bind('play',()=>this.control(this.player?.state==='playing'?'media_pause':'media_play'));
-    bind('previous',()=>this.control('media_previous_track'));bind('next',()=>this.control('media_next_track'));
-    bind('shuffle',()=>this.control('shuffle_set',{shuffle:!this.player?.attributes.shuffle}));
-    bind('repeat',()=>{const values=['off','all','one'];const current=this.player?.attributes.repeat||'off';return this.control('repeat_set',{repeat:values[(values.indexOf(current)+1)%3]});});
-    bind('like',()=>this._hass.callService('spotify_flex','like_current',{entry_id:this.entryId}));
-    this.el('#device').addEventListener('change',e=>this.guard(()=>this.control('select_source',{source:e.target.value})));
-    this.el('#volume').addEventListener('change',e=>this.guard(()=>this.control('volume_set',{volume_level:Number(e.target.value)/100})));
-    bind('new-playlist',async()=>{const name=window.prompt('Name der neuen Playlist');if(!name)return;await this.request('create_playlist',{body:{name,public:false}});await this.load('flex:playlists:0:',false);});
-    bind('playlist-edit',()=>this.editPlaylist());bind('playlist-play',()=>this.playNode(this.page));
-    this.el('#api-details').addEventListener('toggle',()=>{if(this.el('#api-details').open&&!this.catalogLoaded)this.guard(()=>this.loadCatalog());});
-    bind('api-run',async()=>{const body=this.el('#body').value.trim();const params=this.el('#params').value.trim();const result=await this.request(this.el('#operation').value,{identifier:this.el('#identifier').value.trim()||undefined,params:params?JSON.parse(params):undefined,body:body?JSON.parse(body):undefined});this.el('#api-result').textContent=JSON.stringify(result.result,null,2);});
-  }
-  updatePlayer() {
-    const state=this.player,a=state?.attributes||{};
-    this.el('#track').textContent=a.media_title||'Keine Wiedergabe';this.el('#artist').textContent=a.media_artist||'';
-    if(a.entity_picture)this.el('#cover').src=a.entity_picture;else this.el('#cover').removeAttribute('src');
-    this.el('#play ha-icon').setAttribute('icon',state?.state==='playing'?'mdi:pause':'mdi:play');
-    this.el('#shuffle').classList.toggle('active',!!a.shuffle);this.el('#repeat').classList.toggle('active',a.repeat&&a.repeat!=='off');
-    this.el('#repeat ha-icon').setAttribute('icon',a.repeat==='one'?'mdi:repeat-once':'mdi:repeat');
-    const options=a.source_list||[], device=this.el('#device'), signature=JSON.stringify(options);
-    if(signature!==this.deviceSignature){device.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=options.length?'Wiedergabegerät auswählen':'Spotify zuerst auf einem Wiedergabegerät öffnen';device.append(placeholder);for(const name of options){const option=document.createElement('option');option.value=name;option.textContent=name;device.append(option);}this.deviceSignature=signature;}
-    device.value=a.source||'';
-    if(this.shadowRoot.activeElement!==this.el('#volume'))this.el('#volume').value=Math.round((a.volume_level||0)*100);
-    const devices=a.devices||[];const current=devices.find(item=>item.is_active);this.el('#volume').disabled=current?.supports_volume===false;
-    for(const id of ['play','previous','next','shuffle','repeat','like'])this.el('#'+id).disabled=!state||state.state==='unavailable';
-  }
-  async control(service,data={}) {if(!this.player)throw new Error('Spotify-Player noch nicht eingerichtet.');await this._hass.callService('media_player',service,{entity_id:this.player.entity_id,...data});}
-  async request(operation,extra={}) {const payload={type:'spotify_flex/request',entry_id:this.entryId,operation};for(const [key,value] of Object.entries(extra))if(value!==undefined)payload[key]=value;return this._hass.callWS(payload);}
-  async guard(fn) {try{this.message('');await fn();}catch(error){this.message(error.message||String(error));}}
-  message(value) {if(this.el('#message'))this.el('#message').textContent=value;}
-  async search(){const query=this.el('#query').value.trim();if(query)await this.load('flex:search:0:'+encodeURIComponent(query));}
-  async load(contentId,push=true){
-    const generation=++this.generation;this.loading=true;this.message('Wird geladen …');
-    try{const page=await this._hass.callWS({type:'spotify_flex/browse',entry_id:this.entryId,content_id:contentId});if(generation!==this.generation)return;
-      if(push&&this.currentId&&this.currentId!==contentId)this.history.push(this.currentId);
-      this.currentId=contentId;this.page=page;this.nodes=page.children||[];this.renderRows();this.message(page.notice||'');
-    }finally{if(generation===this.generation)this.loading=false;}
-  }
-  renderRows(){
-    this.el('#folder').textContent=this.page?.title||'Bibliothek';this.el('#back').disabled=!this.history.length;
-    const playlist=(this.page?.media_content_id||'').startsWith('spotify:playlist:');this.el('#playlist-edit').hidden=!playlist;this.el('#playlist-play').hidden=!this.page?.can_play;
-    const library=this.el('#library');library.replaceChildren();
-    if(!this.nodes.length){const text=document.createElement('p');text.className='muted';text.textContent='Keine Einträge verfügbar.';library.append(text);return;}
-    for(const node of this.nodes){
-      const row=document.createElement('div');row.className='row';
-      if(node.thumbnail){const img=document.createElement('img');img.src=node.thumbnail;img.alt='';img.loading='lazy';row.append(img);}else{const div=document.createElement('div');div.className='cover-icon';const icon=document.createElement('ha-icon');icon.setAttribute('icon',node.can_expand?'mdi:folder-music-outline':'mdi:music-note');div.append(icon);row.append(div);}
-      const label=document.createElement('button');label.className='label';const title=document.createElement('span');title.textContent=node.title;label.append(title);if(node.subtitle){const sub=document.createElement('span');sub.className='small';sub.textContent=node.subtitle;label.append(sub);}label.addEventListener('click',()=>this.guard(()=>node.can_expand?this.load(node.media_content_id):this.playNode(node)));row.append(label);
-      if(node.can_play){const play=this.iconButton('mdi:play','Abspielen',()=>this.playNode(node));row.append(play);}
-      if(node.uri){row.append(this.iconButton('mdi:dots-horizontal','Weitere Aktionen',()=>this.itemActions(node)));}
-      library.append(row);
+    this._hass = hass;
+    if (!this._built) {
+      this._build();
+      this._open(this._tab, true);
+    }
+    const st = hass.states[this._config.entity];
+    const a = st?.attributes || {};
+    const sig = [st?.state, a.media_title, a.media_artist, a.entity_picture, a.media_position, a.media_position_updated_at,
+      a.volume_level, a.shuffle, a.repeat, a.source, a.media_content_id, (a.devices || []).length, a.device_error, a.player_error].join("|");
+    if (sig !== this._sig) {
+      this._sig = sig;
+      this._renderNow();
     }
   }
-  iconButton(icon,label,fn){const button=document.createElement('button');button.className='circle';button.title=label;button.setAttribute('aria-label',label);const element=document.createElement('ha-icon');element.setAttribute('icon',icon);button.append(element);button.addEventListener('click',()=>this.guard(fn));return button;}
-  async playNode(node){if(!node?.can_play)return;await this.control('play_media',{media_content_id:node.media_content_id,media_content_type:node.media_content_type});}
-  async itemActions(node){
-    const action=window.prompt('1 = In Bibliothek speichern\n2 = Aus Bibliothek entfernen\n3 = Zur Warteschlange hinzufügen\n4 = Zu einer Playlist hinzufügen\n5 = Aus aktueller Playlist entfernen');if(!action)return;
-    if(action==='1'||action==='2'){if(action==='2'&&!window.confirm('Aus deiner Spotify-Bibliothek entfernen?'))return;
-      if(node.uri.startsWith('spotify:artist:'))await this.request(action==='1'?'follow_artists_or_users':'unfollow_artists_or_users',{params:{type:'artist',ids:node.id}});
-      else await this.request(action==='1'?'save_library_items':'remove_library_items',{params:{uris:node.uri}});}
-    else if(action==='3'){await this._hass.callService('spotify_flex','queue_add',{entry_id:this.entryId,uri:node.uri});}
-    else if(action==='4'){const data=await this.request('get_my_playlists',{params:{limit:50}});const lists=data.result?.items||[];const chosen=window.prompt(lists.map((item,index)=>(index+1)+' · '+item.name).join('\n')+'\nNummer der Zielplaylist:');if(!chosen)return;const playlist=lists[Number(chosen)-1];if(!playlist)throw new Error('Keine gültige Playlist ausgewählt.');await this.request('add_playlist_items',{identifier:playlist.id,body:{uris:[node.uri]}});}
-    else if(action==='5'){const uri=this.page?.media_content_id||'';if(!uri.startsWith('spotify:playlist:'))throw new Error('Zuerst eine Playlist öffnen.');if(!window.confirm('Titel aus dieser Playlist entfernen?'))return;await this.request('remove_playlist_items',{identifier:uri.split(':')[2],body:{items:[{uri:node.uri}]}});await this.load(uri,false);}
-    else throw new Error('Bitte eine Aktion zwischen 1 und 5 auswählen.');
-    this.message('Spotify aktualisiert.');
+
+  get _entry() {
+    const st = this._hass?.states[this._config.entity];
+    return this._config.entry_id || st?.attributes?.config_entry_id || undefined;
   }
-  async editPlaylist(){const identifier=this.page.media_content_id.split(':')[2];const name=window.prompt('Neuer Playlist-Name',this.page.title);if(!name)return;await this.request('edit_playlist',{identifier,body:{name}});await this.load(this.page.media_content_id,false);}
-  async loadCatalog(){const response=await this._hass.callWS({type:'spotify_flex/catalog'});const select=this.el('#operation');select.replaceChildren();for(const [name,data]of Object.entries(response)){const option=document.createElement('option');option.value=name;option.textContent=name.replaceAll('_',' ')+' · '+data.method+' '+data.endpoint;select.append(option);}this.catalogLoaded=true;}
+
+  disconnectedCallback() { clearInterval(this._tick); this._tick = null; }
+  connectedCallback() { if (this._built) this._startTick(); }
+
+  // ------------------------------------------------------------- build
+  _build() {
+    this._built = true;
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+      <ha-card>
+        <section class="nowwrap" aria-live="polite"></section>
+        <section class="devwrap"></section>
+        <div class="tabs" role="tablist"></div>
+        <form class="search" hidden><input type="search" placeholder="Titel, Künstler, Album suchen" aria-label="Spotify durchsuchen"><button class="ctl" type="submit" aria-label="Suchen"><ha-icon icon="mdi:magnify"></ha-icon></button></form>
+        <section class="browser"></section>
+        <div class="toastwrap"></div>
+      </ha-card>`;
+    const tabs = this.shadowRoot.querySelector(".tabs");
+    tabs.innerHTML = TABS.map((t) => `<button class="tab" role="tab" data-node="${t.node}"><ha-icon icon="${t.icon}"></ha-icon><span>${t.label}</span></button>`).join("")
+      + `<button class="tab" role="tab" data-node="search" aria-label="Suche"><ha-icon icon="mdi:magnify"></ha-icon></button>`;
+    tabs.addEventListener("click", (ev) => {
+      const b = ev.target.closest(".tab");
+      if (!b) return;
+      if (b.dataset.node === "search") {
+        this._tab = "search";
+        this._stack = [];
+        this._page = null;
+        this._error = null;
+        this._renderTabs();
+        this._renderBrowser();
+        const f = this.shadowRoot.querySelector(".search");
+        f.hidden = false;
+        f.querySelector("input").focus();
+        return;
+      }
+      this._open(b.dataset.node, true);
+    });
+    this.shadowRoot.querySelector(".search").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const q = ev.target.querySelector("input").value.trim();
+      if (q) this._search(q);
+    });
+    this.shadowRoot.querySelector(".nowwrap").addEventListener("click", (ev) => this._onNowClick(ev));
+    this.shadowRoot.querySelector(".nowwrap").addEventListener("change", (ev) => {
+      if (ev.target.matches(".vol input")) this._svc("volume_set", { volume_level: Number(ev.target.value) / 100 });
+    });
+    this.shadowRoot.querySelector(".devwrap").addEventListener("click", (ev) => this._onDevClick(ev));
+    this.shadowRoot.querySelector(".browser").addEventListener("click", (ev) => this._onBrowserClick(ev));
+    this._startTick();
+  }
+
+  _startTick() {
+    clearInterval(this._tick);
+    this._tick = setInterval(() => this._updateProgress(), 1000);
+  }
+
+  // --------------------------------------------------------- now playing
+  _position(a, st) {
+    let pos = Number(a.media_position);
+    if (!Number.isFinite(pos)) return null;
+    if (st.state === "playing" && a.media_position_updated_at) {
+      pos += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000;
+    }
+    const dur = Number(a.media_duration);
+    return Number.isFinite(dur) && dur > 0 ? Math.min(pos, dur) : pos;
+  }
+
+  _renderNow() {
+    const wrap = this.shadowRoot.querySelector(".nowwrap");
+    if (!wrap) return;
+    const st = this._hass.states[this._config.entity];
+    if (!st) {
+      wrap.innerHTML = `<div class="msg err">Entität ${esc(this._config.entity)} nicht gefunden.</div>`;
+      return;
+    }
+    const a = st.attributes;
+    const playing = st.state === "playing";
+    const hasItem = Boolean(a.media_title);
+    const devices = a.devices || [];
+    const device = a.source;
+    const img = a.entity_picture;
+    const vol = Math.round((a.volume_level ?? 0) * 100);
+    const repeatIcon = a.repeat === "one" ? "mdi:repeat-once" : a.repeat === "all" ? "mdi:repeat" : "mdi:repeat-off";
+    const noDev = !device && devices.length === 0;
+    wrap.innerHTML = `
+      <div class="now">
+        <div class="well">${img ? `<img src="${esc(img)}" alt="">` : `<div class="ph"><ha-icon icon="mdi:spotify"></ha-icon></div>`}</div>
+        <div class="meta">
+          <div class="title">${esc(hasItem ? a.media_title : "Nichts läuft gerade")}</div>
+          <div class="artist">${esc(hasItem ? (a.media_artist || "") : "Wähle unten etwas aus deiner Bibliothek")}</div>
+          <button class="chip ${noDev ? "none" : ""}" data-act="devices" aria-expanded="${this._showDevices}">
+            <ha-icon icon="${noDev ? "mdi:speaker-off" : "mdi:speaker-wireless"}"></ha-icon>
+            <span>${esc(device || (devices.length ? "Gerät wählen" : "Kein Gerät gemeldet"))}</span>
+          </button>
+        </div>
+      </div>
+      ${hasItem ? `<div class="groove" data-act="seek" role="slider" aria-label="Position"><div class="fill"></div></div>
+      <div class="times"><span class="pos">0:00</span><span>${fmt(Number(a.media_duration))}</span></div>` : ""}
+      <div class="controls">
+        <button class="ctl ${a.shuffle ? "on" : ""}" data-act="shuffle" aria-label="Zufallswiedergabe" aria-pressed="${!!a.shuffle}"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
+        <button class="ctl" data-act="prev" aria-label="Zurück"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+        <button class="ctl play" data-act="playpause" aria-label="${playing ? "Pause" : "Abspielen"}"><ha-icon icon="${playing ? "mdi:pause" : "mdi:play"}"></ha-icon></button>
+        <button class="ctl" data-act="next" aria-label="Weiter"><ha-icon icon="mdi:skip-next"></ha-icon></button>
+        <button class="ctl ${a.repeat && a.repeat !== "off" ? "on" : ""}" data-act="repeat" aria-label="Wiederholen"><ha-icon icon="${repeatIcon}"></ha-icon></button>
+      </div>
+      ${a.volume_level !== undefined && a.volume_level !== null ? `<div class="vol"><ha-icon icon="mdi:volume-low"></ha-icon><input type="range" min="0" max="100" step="1" value="${vol}" aria-label="Lautstärke"><ha-icon icon="mdi:volume-high"></ha-icon></div>` : ""}`;
+    this._updateProgress();
+    if (this._showDevices) this._renderDevices();
+  }
+
+  _updateProgress() {
+    const st = this._hass?.states[this._config?.entity];
+    const fill = this.shadowRoot.querySelector(".groove .fill");
+    if (!st || !fill) return;
+    const pos = this._position(st.attributes, st);
+    const dur = Number(st.attributes.media_duration);
+    const pct = pos !== null && dur > 0 ? Math.max(0, Math.min(100, (pos / dur) * 100)) : 0;
+    fill.style.width = `${pct}%`;
+    const el = this.shadowRoot.querySelector(".times .pos");
+    if (el) el.textContent = fmt(pos ?? 0);
+  }
+
+  _onNowClick(ev) {
+    const el = ev.target.closest("[data-act]");
+    if (!el) return;
+    const st = this._hass.states[this._config.entity];
+    const a = st?.attributes || {};
+    switch (el.dataset.act) {
+      case "playpause": return this._svc(st.state === "playing" ? "media_pause" : "media_play");
+      case "prev": return this._svc("media_previous_track");
+      case "next": return this._svc("media_next_track");
+      case "shuffle": return this._svc("shuffle_set", { shuffle: !a.shuffle });
+      case "repeat": return this._svc("repeat_set", { repeat: a.repeat === "off" ? "all" : a.repeat === "all" ? "one" : "off" });
+      case "devices":
+        this._showDevices = !this._showDevices;
+        el.setAttribute("aria-expanded", String(this._showDevices));
+        if (this._showDevices) this._loadDevices(false); else this._renderDevices();
+        return;
+      case "seek": {
+        const dur = Number(a.media_duration);
+        if (!(dur > 0)) return;
+        const r = el.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+        return this._svc("media_seek", { seek_position: Math.round(ratio * dur) });
+      }
+    }
+  }
+
+  async _svc(service, data = {}) {
+    const key = "svc:" + service;
+    if (this._busy.has(key)) return;
+    this._busy.add(key);
+    try {
+      await withTimeout(this._hass.callService("media_player", service, { entity_id: this._config.entity, ...data }), 15000);
+    } catch (err) {
+      this._showToast(err?.message || String(err), true);
+    } finally {
+      this._busy.delete(key);
+    }
+  }
+
+  // ------------------------------------------------------------- devices
+  async _loadDevices(refresh) {
+    this._devices = { loading: true, list: this._devices?.list || [] };
+    this._renderDevices();
+    try {
+      const res = await withTimeout(this._hass.callWS({ type: "spotify_flex/devices", entry_id: this._entry, refresh }));
+      this._devices = { list: res.devices || [], selected: res.selected, error: res.error };
+    } catch (err) {
+      this._devices = { list: [], error: err?.message || String(err) };
+    }
+    this._renderDevices();
+  }
+
+  _renderDevices() {
+    const wrap = this.shadowRoot.querySelector(".devwrap");
+    if (!this._showDevices) { wrap.innerHTML = ""; return; }
+    const d = this._devices || { list: [] };
+    const icon = (t) => ({ Computer: "mdi:laptop", Smartphone: "mdi:cellphone", Speaker: "mdi:speaker", TV: "mdi:television", CastAudio: "mdi:cast-audio", CastVideo: "mdi:cast", AVR: "mdi:audio-video", Tablet: "mdi:tablet" }[t] || "mdi:speaker-wireless");
+    const rows = d.list.map((x) => `
+      <button class="dev ${x.is_active || x.id === d.selected ? "active" : ""}" data-dev="${esc(x.id)}" ${x.is_restricted ? "disabled" : ""}>
+        <ha-icon icon="${icon(x.type)}"></ha-icon>${esc(x.name)}<small>${x.is_active ? "aktiv" : x.is_restricted ? "gesperrt" : ""}</small>
+      </button>`).join("");
+    wrap.innerHTML = `<div class="devices">
+      ${d.loading ? `<div class="hint"><ha-icon class="spin" icon="mdi:loading"></ha-icon></div>` : ""}
+      ${rows}
+      ${!d.loading && !d.list.length ? `<div class="hint">Spotify meldet gerade kein Gerät. Öffne Spotify auf dem Gerät, auf dem es spielen soll, starte kurz einen Titel und aktualisiere dann.</div>` : ""}
+      ${d.error && d.list.length ? `<div class="hint">${esc(d.error)}</div>` : ""}
+      <button class="linkbtn" data-act="refresh-devices"><ha-icon icon="mdi:refresh"></ha-icon>Geräte aktualisieren</button>
+    </div>`;
+  }
+
+  async _onDevClick(ev) {
+    if (ev.target.closest('[data-act="refresh-devices"]')) return this._loadDevices(true);
+    const b = ev.target.closest("[data-dev]");
+    if (!b || this._busy.has("transfer")) return;
+    this._busy.add("transfer");
+    try {
+      await withTimeout(this._hass.callWS({ type: "spotify_flex/transfer", entry_id: this._entry, device_id: b.dataset.dev, play: this._hass.states[this._config.entity]?.state === "playing" }));
+      this._devices.selected = b.dataset.dev;
+      this._showToast(`Wiedergabe auf ${b.textContent.trim().split("\n")[0]} übertragen.`);
+      this._showDevices = false;
+      this._renderDevices();
+    } catch (err) {
+      this._showToast(err?.message || String(err), true);
+    } finally {
+      this._busy.delete("transfer");
+    }
+  }
+
+  // ------------------------------------------------------------- browser
+  _renderTabs() {
+    this.shadowRoot.querySelectorAll(".tab").forEach((b) => {
+      const sel = b.dataset.node === this._tab;
+      b.classList.toggle("sel", sel);
+      b.setAttribute("aria-selected", String(sel));
+    });
+    if (this._tab !== "search") this.shadowRoot.querySelector(".search").hidden = true;
+  }
+
+  async _open(node, reset = false, title = null) {
+    if (reset) {
+      this._tab = TABS.some((t) => t.node === node) ? node : this._tab;
+      this._stack = [];
+      this._renderTabs();
+    }
+    this._stack.push({ node, title });
+    await this._load(node, 0, false);
+  }
+
+  async _load(node, offset, append) {
+    const token = Symbol("load");
+    this._loadToken = token;
+    this._loading = true;
+    this._error = null;
+    if (!append) this._page = null;
+    this._renderBrowser();
+    try {
+      const res = await withTimeout(this._hass.callWS({ type: "spotify_flex/browse", entry_id: this._entry, node, offset }));
+      if (this._loadToken !== token) return;
+      if (append && this._page) {
+        this._page = { ...res, items: [...this._page.items, ...res.items] };
+      } else {
+        this._page = res;
+      }
+    } catch (err) {
+      if (this._loadToken !== token) return;
+      this._error = err?.message || String(err);
+    }
+    this._loading = false;
+    this._renderBrowser();
+  }
+
+  async _search(q) {
+    this._query = q;
+    this._stack = [{ node: "search", title: `Suche: ${q}` }];
+    const token = Symbol("search");
+    this._loadToken = token;
+    this._loading = true;
+    this._error = null;
+    this._page = null;
+    this._renderBrowser();
+    try {
+      const res = await withTimeout(this._hass.callWS({ type: "spotify_flex/search", entry_id: this._entry, query: q, types: ["track", "album", "artist", "playlist"] }));
+      if (this._loadToken !== token) return;
+      const items = [];
+      for (const key of ["tracks", "playlists", "albums", "artists"]) items.push(...(res[key]?.items || []));
+      this._page = { node: "search", title: `Suche: ${q}`, items, next_offset: null, context_uri: null };
+    } catch (err) {
+      if (this._loadToken !== token) return;
+      this._error = err?.message || String(err);
+    }
+    this._loading = false;
+    this._renderBrowser();
+  }
+
+  _renderBrowser() {
+    const wrap = this.shadowRoot.querySelector(".browser");
+    if (!wrap) return;
+    const p = this._page;
+    const canBack = this._stack.length > 1;
+    const current = this._hass.states[this._config.entity]?.attributes?.media_content_id;
+    if (this._tab === "search" && !p && !this._loading && !this._error) {
+      wrap.innerHTML = `<div class="msg">Suche nach Titeln, Künstlern, Alben oder Playlists.</div>`;
+      return;
+    }
+    const title = p?.title || this._stack[this._stack.length - 1]?.title || "";
+    const head = `<div class="head">
+        ${canBack ? `<button class="ctl" data-act="back" aria-label="Zurück"><ha-icon icon="mdi:chevron-left"></ha-icon></button>` : ""}
+        <div class="h">${esc(title)}</div>
+        ${p?.context_uri ? `<button class="ctl" data-act="play-all" aria-label="Alles abspielen"><ha-icon icon="mdi:play"></ha-icon></button>` : ""}
+      </div>`;
+    let body = "";
+    if (this._error) {
+      body = `<div class="msg err">${esc(this._error)}</div><button class="more" data-act="retry">Erneut laden</button>`;
+    } else if (!p && this._loading) {
+      body = `<div class="msg"><ha-icon class="spin" icon="mdi:loading"></ha-icon></div>`;
+    } else if (p && !p.items.length) {
+      body = `<div class="msg">${p.node === "playlists" ? "Du hast noch keine Playlists." : "Hier ist noch nichts gespeichert."}</div>`;
+    } else if (p) {
+      body = `<div class="list" role="list">${p.items.map((it, i) => this._row(it, i, current)).join("")}</div>
+        ${p.next_offset !== null && p.next_offset !== undefined ? `<button class="more" data-act="more" ${this._loading ? "disabled" : ""}>${this._loading ? "Lädt …" : "Weitere laden"}</button>` : ""}`;
+    }
+    wrap.innerHTML = head + body;
+  }
+
+  _row(it, i, current) {
+    const round = it.type === "artist" ? "round" : "";
+    const fallback = { category: it.icon, playlist: "mdi:playlist-music", album: "mdi:album", artist: "mdi:account-music", show: "mdi:podcast", episode: "mdi:microphone", audiobook: "mdi:book-music" }[it.type] || "mdi:music-note";
+    const pic = it.image ? `<img class="${round}" src="${esc(it.image)}" alt="" loading="lazy">` : `<div class="ic ${round}"><ha-icon icon="${esc(fallback)}"></ha-icon></div>`;
+    const tail = it.node ? `<ha-icon icon="mdi:chevron-right"></ha-icon>` : it.duration_ms ? fmt(it.duration_ms / 1000) : "";
+    const disabled = !it.node && !it.playable;
+    return `<button class="row ${current && it.uri === current ? "current" : ""}" role="listitem" data-i="${i}" ${disabled ? "disabled" : ""}>
+      ${pic}<div class="t"><div class="n">${esc(it.name)}</div>${it.subtitle ? `<div class="s">${esc(it.subtitle)}</div>` : ""}</div><div class="tail">${tail}</div></button>`;
+  }
+
+  async _onBrowserClick(ev) {
+    const act = ev.target.closest("[data-act]")?.dataset.act;
+    if (act === "back") {
+      this._stack.pop();
+      const prev = this._stack.pop();
+      if (prev.node === "search") return this._search(this._query);
+      return this._open(prev.node, false, prev.title);
+    }
+    if (act === "more") return this._load(this._page.node, this._page.next_offset, true);
+    if (act === "retry") {
+      const cur = this._stack[this._stack.length - 1];
+      if (cur?.node === "search") return this._search(this._query);
+      return this._load(cur?.node || this._tab, 0, false);
+    }
+    if (act === "play-all") return this._play(this._page.context_uri, null);
+    const row = ev.target.closest(".row");
+    if (!row || !this._page) return;
+    const it = this._page.items[Number(row.dataset.i)];
+    if (!it) return;
+    if (it.node) return this._open(it.node, false, it.name);
+    if (it.playable && it.uri) return this._play(it.uri, it.context_uri || null, it.name);
+  }
+
+  async _play(uri, context, name) {
+    if (this._busy.has("play")) return;
+    this._busy.add("play");
+    this._showToast("Starte Wiedergabe …");
+    try {
+      const res = await withTimeout(this._hass.callWS({ type: "spotify_flex/play", entry_id: this._entry, uri, context_uri: context }));
+      this._showToast(`${name ? `„${name}“` : "Wiedergabe"} läuft auf ${res.device || "deinem Spotify-Gerät"}.`);
+    } catch (err) {
+      this._showToast(err?.message || String(err), true);
+      if (/Gerät/.test(err?.message || "")) { this._showDevices = true; this._loadDevices(true); }
+    } finally {
+      this._busy.delete("play");
+    }
+  }
+
+  _showToast(text, isErr = false) {
+    const wrap = this.shadowRoot.querySelector(".toastwrap");
+    clearTimeout(this._toastTimer);
+    wrap.innerHTML = `<div class="toast ${isErr ? "err" : ""}" role="status">${esc(text)}</div>`;
+    this._toastTimer = setTimeout(() => { wrap.innerHTML = ""; }, isErr ? 9000 : 4000);
+  }
 }
-if(!customElements.get('spotify-flex-card'))customElements.define('spotify-flex-card',SpotifyFlexCard);
-window.customCards=window.customCards||[];window.customCards.push({type:'spotify-flex-card',name:'Spotify Flex',description:'Spotify-Bibliothek, Playlists, Suche und Geräte im Neumorph-Stil.'});
+
+if (!customElements.get("spotify-flex-card")) {
+  customElements.define("spotify-flex-card", SpotifyFlexCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "spotify-flex-card", name: "Spotify Flex", description: "Spotify-Bibliothek, Geräte und Wiedergabe", preview: false });
+  console.info(`%c SPOTIFY-FLEX-CARD %c ${CARD_VERSION} `, "background:#1E9E55;color:#fff", "background:#E4E8EE;color:#2B3340");
+}

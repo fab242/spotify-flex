@@ -1,30 +1,59 @@
 {
   "title": "Spotify Flex",
+  "application_credentials": {
+    "description": "Create an app in the [Spotify developer dashboard]({dashboard}) and add `{redirect}` as redirect URI. Then enter client ID and client secret here."
+  },
   "config": {
     "step": {
+      "pick_implementation": {
+        "title": "Pick credentials"
+      },
       "reauth_confirm": {
-        "title": "Spotify erneut verbinden",
-        "description": "Bitte das Spotify-Konto {account} erneut autorisieren."
+        "title": "Reconnect Spotify",
+        "description": "Please re-authorize the Spotify account {account}."
       }
     },
     "abort": {
-      "already_configured": "Dieses Spotify-Konto ist bereits eingerichtet.",
-      "access_denied": "Spotify verweigert den Zugriff. Premium, App-Zugang und zugelassene Benutzer im Entwickler-Dashboard prüfen.",
-      "connection_error": "Spotify ist derzeit nicht erreichbar.",
-      "reauth_account_mismatch": "Bitte dasselbe Spotify-Konto auswählen.",
-      "reauth_successful": "Spotify-Anmeldung erneuert.",
-      "oauth_error": "Spotify-Anmeldung fehlgeschlagen.",
-      "user_rejected_authorize": "Spotify-Zugriff nicht erteilt.",
-      "missing_configuration": "Bitte zuerst Spotify-Anwendungszugangsdaten hinterlegen."
+      "already_configured": "This Spotify account is already configured.",
+      "access_denied": "Spotify denied access. Allow the account under User Management in the developer dashboard.",
+      "rate_limited": "Spotify rate limit active, try again later.",
+      "connection_error": "Spotify is currently unreachable.",
+      "reauth_account_mismatch": "Please choose the same Spotify account.",
+      "reauth_successful": "Spotify login renewed.",
+      "oauth_error": "Spotify login failed.",
+      "oauth_failed": "Spotify login failed.",
+      "oauth_timeout": "Spotify login timed out.",
+      "oauth_unauthorized": "Spotify rejected the login (check client ID/secret and redirect URI).",
+      "user_rejected_authorize": "Spotify access not granted.",
+      "missing_configuration": "Add Spotify application credentials first.",
+      "missing_credentials": "Add Spotify application credentials first.",
+      "authorize_url_timeout": "Timeout generating authorize URL.",
+      "no_url_available": "No Home Assistant URL available."
+    },
+    "create_entry": {
+      "default": "Spotify connected."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Spotify-Flex-Abfrageintervall",
-        "description": "Längere Intervalle verringern API-Anfragen.",
+        "title": "Spotify Flex polling",
+        "description": "Longer intervals save Spotify quota. The library is loaded on demand only.",
         "data": {
-          "poll_interval": "Abfrageintervall in Sekunden (30–3600)"
+          "player_interval": "Playback state (seconds, 10–3600)",
+          "device_interval": "Device list (seconds, 30–3600)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "api": {
+        "state": {
+          "connected": "Connected",
+          "rate_limited": "Rate limited",
+          "error": "Error",
+          "no_devices": "No devices"
         }
       }
     }

@@ -1,194 +1,278 @@
-"""Spotify account controller with an always-available library browser."""
+"""Spotify Flex media player (Spotify Connect remote + library browser)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
 from homeassistant.components.media_player import (
-    MediaPlayerEntity, MediaPlayerEntityFeature, MediaPlayerState, MediaType,
-    SearchMedia, SearchMediaQuery,
+    BrowseError, BrowseMedia, MediaClass, MediaPlayerEnqueue, MediaPlayerEntity,
+    MediaPlayerEntityFeature, MediaPlayerState, MediaType, RepeatMode,
 )
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.util import dt as dt_util
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import SpotifyAPIError
-from .browser import browse, to_browse_media, image_url, page_node
+from .api import SpotifyError
+from .browse import ROOT, browse
+from .const import VERSION
 from .entity import SpotifyFlexEntity
+from .playback import play_uri
 
-FEATURES = (MediaPlayerEntityFeature.BROWSE_MEDIA | MediaPlayerEntityFeature.PLAY_MEDIA
-            | MediaPlayerEntityFeature.PLAY | MediaPlayerEntityFeature.PAUSE
-            | MediaPlayerEntityFeature.NEXT_TRACK | MediaPlayerEntityFeature.PREVIOUS_TRACK
-            | MediaPlayerEntityFeature.SEEK | MediaPlayerEntityFeature.VOLUME_SET
-            | MediaPlayerEntityFeature.SELECT_SOURCE | MediaPlayerEntityFeature.SHUFFLE_SET
-            | MediaPlayerEntityFeature.REPEAT_SET | MediaPlayerEntityFeature.MEDIA_ENQUEUE)
-if hasattr(MediaPlayerEntityFeature, "SEARCH_MEDIA"):
-    FEATURES |= MediaPlayerEntityFeature.SEARCH_MEDIA
+PREFIX = "spotify_flex://"
+CLASS = {
+    "track": MediaClass.TRACK, "episode": MediaClass.EPISODE, "chapter": MediaClass.EPISODE,
+    "album": MediaClass.ALBUM, "artist": MediaClass.ARTIST, "playlist": MediaClass.PLAYLIST,
+    "show": MediaClass.PODCAST, "audiobook": MediaClass.PODCAST, "category": MediaClass.DIRECTORY,
+}
+REPEAT_TO_HA = {"off": RepeatMode.OFF, "context": RepeatMode.ALL, "track": RepeatMode.ONE}
+REPEAT_TO_SP = {v: k for k, v in REPEAT_TO_HA.items()}
+FEATURES = (
+    MediaPlayerEntityFeature.PLAY | MediaPlayerEntityFeature.PAUSE | MediaPlayerEntityFeature.STOP
+    | MediaPlayerEntityFeature.NEXT_TRACK | MediaPlayerEntityFeature.PREVIOUS_TRACK
+    | MediaPlayerEntityFeature.SEEK | MediaPlayerEntityFeature.VOLUME_SET | MediaPlayerEntityFeature.VOLUME_STEP
+    | MediaPlayerEntityFeature.SHUFFLE_SET | MediaPlayerEntityFeature.REPEAT_SET
+    | MediaPlayerEntityFeature.SELECT_SOURCE | MediaPlayerEntityFeature.PLAY_MEDIA
+    | MediaPlayerEntityFeature.BROWSE_MEDIA | MediaPlayerEntityFeature.MEDIA_ENQUEUE
+)
 
 
-async def async_setup_entry(hass, entry, async_add_entities):
+async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddEntitiesCallback) -> None:
     async_add_entities([SpotifyFlexPlayer(entry.runtime_data)])
 
 
 class SpotifyFlexPlayer(SpotifyFlexEntity, MediaPlayerEntity):
     _attr_name = "Player"
+    _attr_icon = "mdi:spotify"
     _attr_supported_features = FEATURES
     _attr_media_image_remotely_accessible = True
 
-    def __init__(self, coordinator):
-        super().__init__(coordinator)
-        self._attr_unique_id = coordinator.entry.unique_id + "_player"
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "player")
+        self._volume_step = 0.05
+
+    # -------------------------------------------------------------- state
+    @property
+    def _pb(self) -> dict:
+        return (self.coordinator.data or {}).get("playback") or {}
 
     @property
-    def playback(self):
-        return self.coordinator.data or {}
+    def _item(self) -> dict:
+        return (self.coordinator.data or {}).get("item") or {}
 
     @property
-    def item(self):
-        return self.playback.get("item") or {}
+    def state(self) -> MediaPlayerState:
+        if not self._pb:
+            return MediaPlayerState.IDLE if self.coordinator.devices else MediaPlayerState.OFF
+        return MediaPlayerState.PLAYING if self._pb.get("is_playing") else MediaPlayerState.PAUSED
 
     @property
-    def state(self):
-        if not self.playback:
-            return MediaPlayerState.IDLE
-        return MediaPlayerState.PLAYING if self.playback.get("is_playing") else MediaPlayerState.PAUSED
+    def _device(self) -> dict:
+        return self._pb.get("device") or {}
 
     @property
-    def media_title(self):
-        return self.item.get("name")
+    def volume_level(self) -> float | None:
+        vol = self._device.get("volume_percent")
+        return vol / 100 if isinstance(vol, (int, float)) else None
 
     @property
-    def media_artist(self):
-        return ", ".join(row.get("name", "") for row in self.item.get("artists", [])) or self.item.get("show", {}).get("publisher")
+    def media_content_id(self) -> str | None:
+        return self._item.get("uri")
 
     @property
-    def media_album_name(self):
-        return self.item.get("album", {}).get("name") or self.item.get("show", {}).get("name")
+    def media_content_type(self) -> str | None:
+        kind = self._item.get("type")
+        return MediaType.PODCAST if kind == "episode" else MediaType.MUSIC if kind else None
 
     @property
-    def media_content_id(self):
-        return self.item.get("uri")
+    def media_title(self) -> str | None:
+        return self._item.get("name")
 
     @property
-    def media_content_type(self):
-        return MediaType.EPISODE if self.item.get("type") in ("episode", "chapter") else MediaType.MUSIC
+    def media_artist(self) -> str | None:
+        return self._item.get("subtitle")
 
     @property
-    def media_duration(self):
-        value = self.item.get("duration_ms")
-        return value / 1000 if value is not None else None
+    def media_album_name(self) -> str | None:
+        raw = (self._pb.get("item") or {})
+        album = raw.get("album") if isinstance(raw.get("album"), dict) else {}
+        return album.get("name") or (raw.get("show") or {}).get("name")
 
     @property
-    def media_position(self):
-        value = self.playback.get("progress_ms")
-        return value / 1000 if value is not None else None
+    def media_image_url(self) -> str | None:
+        return self._item.get("image")
 
     @property
-    def media_position_updated_at(self):
-        value = self.playback.get("timestamp")
-        return dt_util.utc_from_timestamp(value / 1000) if value else None
+    def media_duration(self) -> int | None:
+        ms = self._item.get("duration_ms")
+        return ms // 1000 if ms else None
 
     @property
-    def media_image_url(self):
-        return image_url(self.item)
+    def media_position(self) -> int | None:
+        ms = self._pb.get("progress_ms")
+        return ms // 1000 if isinstance(ms, int) else None
 
     @property
-    def volume_level(self):
-        value = self.playback.get("device", {}).get("volume_percent")
-        return value / 100 if value is not None else None
+    def media_position_updated_at(self) -> datetime | None:
+        fetched = (self.coordinator.data or {}).get("fetched_at")
+        return datetime.fromtimestamp(fetched, timezone.utc) if fetched and self._pb else None
 
     @property
-    def shuffle(self):
-        return self.playback.get("shuffle_state", False)
+    def shuffle(self) -> bool | None:
+        return self._pb.get("shuffle_state") if self._pb else None
 
     @property
-    def repeat(self):
-        return {"context": "all", "track": "one", "off": "off"}.get(self.playback.get("repeat_state"), "off")
+    def repeat(self) -> RepeatMode | None:
+        return REPEAT_TO_HA.get(self._pb.get("repeat_state")) if self._pb else None
 
     @property
-    def source_list(self):
+    def source(self) -> str | None:
+        return self._device.get("name") or self.coordinator.device_name(self.coordinator.selected_device)
+
+    @property
+    def source_list(self) -> list[str]:
         return list(self.coordinator.source_options())
 
     @property
-    def source(self):
-        return next((name for name, identifier in self.coordinator.source_options().items()
-                     if identifier == self.coordinator.selected_device), None)
+    def extra_state_attributes(self) -> dict[str, Any]:
+        ctx = self._pb.get("context") or {}
+        return {
+            "integration_version": VERSION,
+            "config_entry_id": self.coordinator.entry.entry_id,
+            "device_id": self._device.get("id") or self.coordinator.selected_device,
+            "context_uri": ctx.get("uri"),
+            "devices": [{"id": d["id"], "name": d["name"], "type": d["type"], "active": d["is_active"]}
+                        for d in self.coordinator.devices],
+            "player_error": self.coordinator.player_error,
+            "device_error": self.coordinator.device_error,
+        }
 
-    @property
-    def extra_state_attributes(self):
-        return {"spotify_flex_entry_id": self.coordinator.entry.entry_id,
-                "devices": [{k: device.get(k) for k in ("id", "name", "type", "is_active", "is_restricted", "supports_volume")}
-                            for device in self.coordinator.devices],
-                "device_error": self.coordinator.device_error,
-                "api_retry_after": self.coordinator.api.retry_after,
-                "context_uri": self.playback.get("context", {}).get("uri") if self.playback.get("context") else None}
-
-    async def _request(self, method, endpoint, params=None, body=None):
-        params = dict(params or {})
-        if self.coordinator.selected_device and endpoint != "/me/player":
-            params["device_id"] = self.coordinator.selected_device
+    # ----------------------------------------------------------- commands
+    async def _run(self, coro_factory, refresh: bool = True) -> None:
         try:
-            await self.coordinator.api.request(method, endpoint, params=params, body=body)
-        except (SpotifyAPIError, ValueError) as error:
-            raise HomeAssistantError(str(error)) from error
-        await self.coordinator.async_request_refresh()
+            await coro_factory(self.coordinator.target_device())
+        except SpotifyError as err:
+            raise HomeAssistantError(str(err)) from err
+        if refresh:
+            self.hass.loop.call_later(1.0, lambda: self.hass.async_create_task(self.coordinator.async_request_refresh()))
 
-    async def async_media_play(self):
-        await self._request("PUT", "/me/player/play")
+    async def async_media_play(self) -> None:
+        await self._run(lambda d: self.coordinator.api.play(d))
 
-    async def async_media_pause(self):
-        await self._request("PUT", "/me/player/pause")
+    async def async_media_pause(self) -> None:
+        await self._run(lambda d: self.coordinator.api.pause(d))
 
-    async def async_media_next_track(self):
-        await self._request("POST", "/me/player/next")
+    async def async_media_stop(self) -> None:
+        await self.async_media_pause()
 
-    async def async_media_previous_track(self):
-        await self._request("POST", "/me/player/previous")
+    async def async_media_next_track(self) -> None:
+        await self._run(lambda d: self.coordinator.api.next(d))
 
-    async def async_media_seek(self, position):
-        await self._request("PUT", "/me/player/seek", {"position_ms": max(0, round(position * 1000))})
+    async def async_media_previous_track(self) -> None:
+        await self._run(lambda d: self.coordinator.api.previous(d))
 
-    async def async_set_volume_level(self, volume):
-        if self.playback.get("device", {}).get("supports_volume") is False:
-            raise HomeAssistantError("Spotify erlaubt keine Lautstärkesteuerung für dieses Gerät.")
-        await self._request("PUT", "/me/player/volume", {"volume_percent": round(max(0, min(volume, 1)) * 100)})
+    async def async_media_seek(self, position: float) -> None:
+        await self._run(lambda d: self.coordinator.api.seek(int(position * 1000), d))
 
-    async def async_set_shuffle(self, shuffle):
-        await self._request("PUT", "/me/player/shuffle", {"state": shuffle})
+    async def async_set_volume_level(self, volume: float) -> None:
+        if self._device and self._device.get("supports_volume") is False:
+            raise HomeAssistantError("Dieses Spotify-Gerät erlaubt keine Lautstärkeregelung.")
+        await self._run(lambda d: self.coordinator.api.volume(round(volume * 100), d))
 
-    async def async_set_repeat(self, repeat):
-        await self._request("PUT", "/me/player/repeat", {"state": {"off": "off", "all": "context", "one": "track"}[repeat]})
+    async def async_volume_up(self) -> None:
+        await self.async_set_volume_level(min(1.0, (self.volume_level or 0) + self._volume_step))
 
-    async def async_select_source(self, source):
-        options = self.coordinator.source_options()
-        if source not in options:
-            raise HomeAssistantError("Spotify-Gerät nicht gefunden oder eingeschränkt.")
-        device_id = options[source]
-        await self._request("PUT", "/me/player", body={"device_ids": [device_id], "play": self.playback.get("is_playing", False)})
-        self.coordinator.selected_device = device_id
+    async def async_volume_down(self) -> None:
+        await self.async_set_volume_level(max(0.0, (self.volume_level or 0) - self._volume_step))
+
+    async def async_set_shuffle(self, shuffle: bool) -> None:
+        await self._run(lambda d: self.coordinator.api.shuffle(shuffle, d))
+
+    async def async_set_repeat(self, repeat: RepeatMode) -> None:
+        await self._run(lambda d: self.coordinator.api.repeat(REPEAT_TO_SP[RepeatMode(repeat)], d))
+
+    async def async_select_source(self, source: str) -> None:
+        device = self.coordinator.source_options().get(source)
+        if not device:
+            raise ServiceValidationError(f"Spotify-Gerät „{source}“ ist nicht erreichbar.")
+        try:
+            await self.coordinator.api.transfer(device, play=self.state == MediaPlayerState.PLAYING)
+        except SpotifyError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.coordinator.select_device(device)
         self.async_write_ha_state()
-
-    async def async_play_media(self, media_type, media_id, enqueue=None, announce=None, **kwargs):
-        if announce:
-            raise HomeAssistantError("Spotify Web API unterstützt keine TTS-Durchsagen.")
-        try:
-            if media_id.startswith("flex:liked:"):
-                offset = int(media_id.split(":")[2])
-                data = await self.coordinator.api.page("/me/tracks", params={"limit": 50, "offset": offset}) or {}
-                from .api import unwrap_item
-                uris = [item["uri"] for row in data.get("items", []) if (item := unwrap_item(row)) and item.get("uri")]
-                if not uris:
-                    raise HomeAssistantError("Keine abspielbaren Lieblingstitel auf dieser Seite.")
-                await self.coordinator.api.play(device_id=self.coordinator.selected_device, uris=uris)
-            else:
-                if enqueue and str(enqueue) not in ("add", "replace"):
-                    raise HomeAssistantError("Spotify unterstützt hier nur 'add' oder 'replace'.")
-                await self.coordinator.api.play(media_id, self.coordinator.selected_device, enqueue=str(enqueue) == "add")
-        except (SpotifyAPIError, ValueError) as error:
-            raise HomeAssistantError(str(error)) from error
         await self.coordinator.async_request_refresh()
 
-    async def async_browse_media(self, media_content_type=None, media_content_id=None):
+    async def async_play_media(self, media_type: str, media_id: str, enqueue: MediaPlayerEnqueue | None = None,
+                               **kwargs: Any) -> None:
+        context = None
+        if media_id.startswith(PREFIX + "browse/"):
+            node = media_id[len(PREFIX + "browse/"):].partition("@")[0]
+            if node == "liked":
+                media_id = "liked"
+            elif ":" in node:
+                kind, _, ident = node.partition(":")
+                media_id = f"spotify:{kind}:{ident}"
+            else:
+                raise ServiceValidationError("Dieser Bereich kann nicht als Ganzes abgespielt werden.")
+        elif media_id.startswith(PREFIX):
+            media_id, _, context = media_id[len(PREFIX):].partition("|")
+        if media_id.startswith("https://open.spotify.com/"):
+            parts = media_id.split("?")[0].rstrip("/").split("/")
+            media_id = f"spotify:{parts[-2]}:{parts[-1]}"
+        if media_id == "liked":
+            media_id = f"spotify:user:{self.coordinator.entry.unique_id}:collection"
         try:
-            return to_browse_media(await browse(self.coordinator.api, media_content_id))
-        except (SpotifyAPIError, ValueError) as error:
-            raise HomeAssistantError(str(error)) from error
+            await play_uri(self.coordinator, media_id, context_uri=context or None,
+                           enqueue=enqueue in (MediaPlayerEnqueue.ADD, MediaPlayerEnqueue.NEXT))
+        except SpotifyError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.hass.loop.call_later(1.5, lambda: self.hass.async_create_task(self.coordinator.async_request_refresh()))
 
-    async def async_search_media(self, query: SearchMediaQuery):
-        node = await browse(self.coordinator.api, page_node("search", query.search_query))
-        return SearchMedia(result=[to_browse_media(child) for child in node["children"]])
+    # ------------------------------------------------------------- browse
+    async def async_browse_media(self, media_content_type: str | None = None,
+                                 media_content_id: str | None = None) -> BrowseMedia:
+        node, offset = ROOT, 0
+        if media_content_id and media_content_id.startswith(PREFIX + "browse/"):
+            rest = media_content_id[len(PREFIX + "browse/"):]
+            node, _, off = rest.partition("@")
+            offset = int(off) if off.isdigit() else 0
+        try:
+            result = await browse(self.coordinator.api, self.coordinator.entry.unique_id, node, offset)
+        except SpotifyError as err:
+            raise BrowseError(str(err)) from err
 
+        children = []
+        for item in result["items"]:
+            child_node = item.get("node")
+            if child_node:
+                cid = f"{PREFIX}browse/{child_node}"
+            elif item.get("uri"):
+                cid = f"{PREFIX}{item['uri']}|{item.get('context_uri') or ''}"
+            else:
+                continue
+            playable = bool(item.get("playable")) and (bool(item.get("uri")) or child_node == "liked")
+            children.append(BrowseMedia(
+                title=item["name"] + (f" – {item['subtitle']}" if item.get("subtitle") and not child_node else ""),
+                media_class=CLASS.get(item["type"], MediaClass.DIRECTORY),
+                media_content_id=cid,
+                media_content_type=item["type"],
+                can_play=playable,
+                can_expand=bool(child_node),
+                thumbnail=item.get("image"),
+            ))
+        if result.get("next_offset") is not None:
+            children.append(BrowseMedia(
+                title="Weitere anzeigen …", media_class=MediaClass.DIRECTORY,
+                media_content_id=f"{PREFIX}browse/{node}@{result['next_offset']}",
+                media_content_type="more", can_play=False, can_expand=True,
+            ))
+        return BrowseMedia(
+            title=result["title"], media_class=MediaClass.DIRECTORY,
+            media_content_id=f"{PREFIX}browse/{node}" + (f"@{offset}" if offset else ""),
+            media_content_type="library", can_play=bool(result.get("context_uri")) and node != ROOT,
+            can_expand=True, children=children, children_media_class=MediaClass.DIRECTORY,
+        )
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self.async_write_ha_state()

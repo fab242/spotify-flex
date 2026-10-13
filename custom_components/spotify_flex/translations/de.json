@@ -1,7 +1,13 @@
 {
   "title": "Spotify Flex",
+  "application_credentials": {
+    "description": "Lege im [Spotify-Entwickler-Dashboard]({dashboard}) eine App an und trage als Redirect-URI `{redirect}` ein. Danach Client-ID und Client-Secret hier eingeben."
+  },
   "config": {
     "step": {
+      "pick_implementation": {
+        "title": "Zugangsdaten wählen"
+      },
       "reauth_confirm": {
         "title": "Spotify erneut verbinden",
         "description": "Bitte das Spotify-Konto {account} erneut autorisieren."
@@ -9,22 +15,45 @@
     },
     "abort": {
       "already_configured": "Dieses Spotify-Konto ist bereits eingerichtet.",
-      "access_denied": "Spotify verweigert den Zugriff. Premium, App-Zugang und zugelassene Benutzer im Entwickler-Dashboard prüfen.",
+      "access_denied": "Spotify verweigert den Zugriff. Im Entwickler-Dashboard das Konto unter „User Management“ zulassen.",
+      "rate_limited": "Spotify-Ratenlimit aktiv. Bitte später erneut versuchen.",
       "connection_error": "Spotify ist derzeit nicht erreichbar.",
       "reauth_account_mismatch": "Bitte dasselbe Spotify-Konto auswählen.",
       "reauth_successful": "Spotify-Anmeldung erneuert.",
       "oauth_error": "Spotify-Anmeldung fehlgeschlagen.",
+      "oauth_failed": "Spotify-Anmeldung fehlgeschlagen.",
+      "oauth_timeout": "Zeitüberschreitung bei der Spotify-Anmeldung.",
+      "oauth_unauthorized": "Spotify hat die Anmeldung abgelehnt (Client-ID/Secret oder Redirect-URI prüfen).",
       "user_rejected_authorize": "Spotify-Zugriff nicht erteilt.",
-      "missing_configuration": "Bitte zuerst Spotify-Anwendungszugangsdaten hinterlegen."
+      "missing_configuration": "Bitte zuerst Spotify-Anwendungszugangsdaten hinterlegen.",
+      "missing_credentials": "Bitte zuerst Spotify-Anwendungszugangsdaten hinterlegen.",
+      "authorize_url_timeout": "Zeitüberschreitung beim Erzeugen der Anmelde-URL.",
+      "no_url_available": "Keine Home-Assistant-URL verfügbar."
+    },
+    "create_entry": {
+      "default": "Spotify verbunden."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Spotify-Flex-Abfrageintervall",
-        "description": "Längere Intervalle verringern API-Anfragen.",
+        "title": "Spotify-Flex-Abfrageintervalle",
+        "description": "Längere Intervalle schonen das Spotify-Kontingent. Die Bibliothek wird nur bei Bedarf geladen.",
         "data": {
-          "poll_interval": "Abfrageintervall in Sekunden (30–3600)"
+          "player_interval": "Wiedergabestatus (Sekunden, 10–3600)",
+          "device_interval": "Geräteliste (Sekunden, 30–3600)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "api": {
+        "state": {
+          "connected": "Verbunden",
+          "rate_limited": "Ratenlimit",
+          "error": "Fehler",
+          "no_devices": "Keine Geräte"
         }
       }
     }

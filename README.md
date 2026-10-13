@@ -1,168 +1,90 @@
-# Spotify Flex für Home Assistant
+# Spotify Flex
 
-Version 0.1.0 · entwickelt für Home Assistant 2026.10.
+Eigenständige Spotify-Integration für Home Assistant (Spotify Web API, eigener OAuth-Zugang)
+mit Dashboard-Karte im hellen Neumorph-Stil.
 
-Eine eigenständige Spotify-Web-API-Integration mit direkter JSON-Verarbeitung,
-OAuth-Anmeldung und einer responsiven Dashboard-Kachel im Neumorph-Stil.
-Sie verwendet weder Music Assistant noch Soloist noch `spotifyaio`.
+- Media-Player: Abspielen, Pause, Vor/Zurück, Spulen, Lautstärke, Zufall, Wiederholen, Gerätewahl
+- Medienbrowser: Playlists, Lieblingssongs, Alben, Künstler, Zuletzt gehört, Top-Titel/-Künstler,
+  Podcasts, Episoden, Hörbücher – seitenweise geladen
+- Karte `custom:spotify-flex-card`: Wiedergabe, Geräte, Bibliothek, Suche
+- Aktionen für Automationen und Skripte (siehe unten)
 
-## Funktionen
+## Voraussetzungen
 
-- Spotify-Player mit Wiedergabe, Pause, Vor/Zurück, Suchen im Titel, Lautstärke,
-  Zufallswiedergabe und Wiederholung.
-- Spotify-Connect-Geräte anzeigen, auswählen und Wiedergabe übertragen.
-- Bibliothek: eigene/gespeicherte Playlists, Lieblingstitel, Alben, Künstler,
-  Podcasts, Episoden, Hörbücher, zuletzt gehörte Medien und Top-Medien.
-- Titel von Playlists und Alben, Podcast-Episoden und Hörbuchkapitel öffnen;
-  Seiten gezielt über „Weitere anzeigen“ laden.
-- Suche nach Titeln, Alben, Künstlern, Playlists, Podcasts, Episoden und Hörbüchern.
-- Playlist erstellen, umbenennen, bearbeiten, befüllen, Titel entfernen und
-  umsortieren; Aktionen für Bibliothek und Wiedergabewarteschlange.
-- 96 benannte API-Aufrufe über `spotify_flex.api_operation`, zusätzlich beliebige
-  GET/POST/PUT/DELETE-Aufrufe innerhalb der offiziellen Spotify-Web-API über
-  `spotify_flex.api_request`. Antworten sind als `response_variable` nutzbar.
-- Dashboard: Covers, Suche, Gerätewahl, Wiedergabe, Lautstärke, Bibliothek,
-  Playlist-Aktionen und ausklappbarer API-Funktionskatalog.
-- Kontosensor, API-Statussensor, Geräte-Auswahlentität und Aktualisieren-Button.
-- OAuth-Token-Erneuerung durch Home Assistant, Reauth, mehrere Konten,
-  datensparsame Diagnosen und einstellbares Abfrageintervall.
-- Gemeinsame Retry-After-Sperre pro Konto, keine automatischen Wiederholungen
-  schreibender Requests, begrenzter Lesecache und kontrollierte Seitennavigation.
-
-## Grenzen der Spotify-API
-
-Das Paket macht die dokumentierten Web-API-Funktionen erreichbar. Spotify kann
-einzelne Endpunkte aufgrund des Development-Modus, Kontotyps, OAuth-Berechtigungen,
-Region, Besitz einer Playlist oder Quoten sperren. Der Endpunkt-Katalog enthält
-auch ältere/deprecated Endpunkte für Konten, bei denen Spotify diese noch zulässt.
-Ein vorhandener Katalogeintrag garantiert deshalb keine Freigabe durch Spotify.
-
-Die Web API steuert vorhandene Spotify-Geräte. Sie liefert keinen vollständigen
-Audiostream zum eigenen Abspielen auf AirPlay-Lautsprechern. Sie ersetzt daher
-nicht die Audioausgabe von Music Assistant und behebt keinen Soloist-Timeout.
-Spotify-Connect-Geräte müssen erreichbar sein; ein offline befindliches Gerät
-kann die Web API nicht aufwecken. Lautstärke wird nur auf unterstützten Geräten
-gesetzt. Eine eigene virtuelle Spotify-Audioausgabe oder Offline-Downloads sind
-nicht Bestandteil dieser Web-API-Integration.
-
-Playlist-Inhalte fremder Playlists kann Spotify verweigern, obwohl die Playlist
-abspielbar bleibt. In diesem Fall zeigt der Browser einen Hinweis statt zu
-abstürzen. Lieblingstitel können direkt einzeln oder als aktuell geladene Seite
-(bis 50 Titel) gestartet werden. Weitere Seiten lassen sich öffnen und starten.
+- Home Assistant 2026.6 oder neuer
+- Spotify Premium (für Wiedergabesteuerung; Bibliothek lesen geht auch ohne)
+- Eine App im [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
+  - Redirect-URI: `https://my.home-assistant.io/redirect/oauth`
+  - API: *Web API*
+  - Im Entwicklungsmodus das eigene Spotify-Konto unter *User Management* eintragen
 
 ## Installation
 
-1. Den Ordner `custom_components/spotify_flex` aus diesem Paket nach
-   `/config/custom_components/spotify_flex` kopieren.
-2. Home Assistant neu starten, damit die neue Integration erkannt wird.
-3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Spotify Flex**.
-4. Spotify-Anwendungszugangsdaten hinterlegen. Dafür sind **Client ID** und
-   **Client Secret** deiner Spotify-Developer-App erforderlich. Ein Soloist-Key
-   ist hierfür ungeeignet. Eine vorhandene Spotify-Developer-App kann verwendet
-   werden; die neue Integration führt einen eigenen OAuth-Login aus.
-5. Die Developer-App muss als Redirect-URI exakt
-   `https://my.home-assistant.io/redirect/oauth` enthalten. Im Browser den
-   angezeigten OAuth-Dialog abschließen und die Berechtigungen erteilen.
-6. Die alte Spotify-Integration zunächst behalten. Erst nachdem Spotify Flex
-   funktioniert, die alte Integration bei Bedarf deaktivieren, um doppelte
-   Hintergrundabfragen zu vermeiden.
+1. Ordner `custom_components/spotify_flex` nach `/config/custom_components/` kopieren
+   (oder dieses Repository in HACS als benutzerdefiniertes Repository hinzufügen).
+2. Home Assistant neu starten.
+3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Spotify Flex*,
+   Client-ID und Client-Secret eingeben und mit Spotify anmelden.
 
-Das Paket nimmt keine Änderungen an Home Assistants internen `.storage`-Dateien
-oder an der bestehenden Spotify-Bibliothek vor. Erst ein ausdrücklich gestarteter
-Player-/Playlist-/Bibliotheksbefehl verändert Spotify.
+## Dashboard-Karte
 
-## Home Flex Dashboard
+Die Karte wird von der Integration selbst ausgeliefert. Ressource einmalig hinzufügen
+(*Einstellungen → Dashboards → ⋮ → Ressourcen*):
 
-Nach dem Einrichten wird das Frontend-Modul unter
-`/spotify_flex/spotify-flex-card.js?v=0.1.0` bereitgestellt. Als Dashboard-Ressource
-vom Typ **JavaScript-Modul** hinzufügen und die folgende Karte verwenden:
+```
+/spotify_flex/spotify-flex-card.js?v=1.0.0   (JavaScript-Modul)
+```
 
 ```yaml
 type: custom:spotify-flex-card
+entity: media_player.spotify_flex_fab242_player
+# optional:
+# start: liked          # playlists | liked | albums | root
+# entry_id: <config entry id, nur bei mehreren Konten>
 ```
 
-Bei genau einem Spotify-Flex-Konto findet die Karte ihren Player selbst. Bei
-mehreren Konten `entity` auf die gewünschte Spotify-Flex-Player-Entität oder
-`entry_id` auf dessen Konfigurationseintrag setzen. Keine geratenen Entitätsnamen
-übernehmen: die tatsächlich erzeugte Entität aus HA auswählen.
+Farben lassen sich über CSS-Variablen anpassen: `--spotify-flex-surface`, `--spotify-flex-light`,
+`--spotify-flex-dark`, `--spotify-flex-ink`, `--spotify-flex-muted`, `--spotify-flex-accent`,
+`--spotify-flex-list-height`.
 
-Die Linkeingabe aus dem früheren Workaround wird für diese Karte nicht benötigt.
-Die Karte verändert die Größe ihrer Bibliothek nicht durch lange Einträge und
-begrenzt den scrollbaren Inhaltsbereich auf Mobilgeräten.
+## Aktionen
 
-Bibliotheksänderungen über den allgemeinen Dashboard-API-Zugang benötigen einen
-HA-Administrator. Reguläre Mediensteuerung nutzt die normalen HA-Medienaktionen.
+| Aktion | Zweck |
+|---|---|
+| `spotify_flex.play` | URI abspielen (`uri`, optional `context_uri`, `device_id`, `enqueue`) |
+| `spotify_flex.transfer` | Wiedergabe auf anderes Gerät übertragen |
+| `spotify_flex.browse` | Bibliotheksbereich lesen (Antwort per `response_variable`) |
+| `spotify_flex.search` | Suche (max. 10 Treffer je Typ, Spotify-Vorgabe) |
+| `spotify_flex.devices` | Geräteliste neu abrufen |
+| `spotify_flex.save_item` / `remove_item` | Bibliothek ändern (`PUT/DELETE /me/library`) |
+| `spotify_flex.like_current` / `unlike_current` | Laufenden Titel liken |
+| `spotify_flex.queue_add` | In Warteschlange |
+| `spotify_flex.playlist_add` / `playlist_remove` / `create_playlist` | Playlists bearbeiten |
+| `spotify_flex.refresh` | Cache leeren, Sperren zurücksetzen |
+| `spotify_flex.api_request` | Beliebiger Web-API-Aufruf (nur Admin) |
 
-## API-Aktionen
-
-Die gesamten benannten Aufrufe stehen in `API-Funktionen.md`. Parameter gehören
-in `params`, JSON-Anfrageinhalt in `body`, ein Pfadparameter in `identifier`.
-Die Integration normalisiert Antwortdaten nur im Medienbrowser, nicht in der
-allgemeinen API-Antwort; diese bleibt möglichst unverändert.
+Beispiel – Lieblingssongs auf dem iPhone:
 
 ```yaml
-action: spotify_flex.api_operation
+action: spotify_flex.play
 data:
-  operation: get_my_playlists
-  params:
-    limit: 50
-response_variable: spotify_playlists
+  uri: spotify:user:<deine-spotify-id>:collection
 ```
 
-```yaml
-action: spotify_flex.create_playlist
-data:
-  name: Meine neue Playlist
-  public: false
-response_variable: neue_playlist
-```
+## Grenzen (von Spotify vorgegeben)
 
-```yaml
-action: spotify_flex.api_request
-data:
-  method: GET
-  endpoint: /me/player/queue
-response_variable: spotify_queue
-```
+- Wiedergabe ist nur auf Geräten möglich, die Spotify selbst als Connect-Gerät meldet.
+  Ein ausgeschaltetes oder schlafendes Gerät lässt sich über die Web API nicht aufwecken:
+  Spotify auf dem Gerät öffnen, kurz etwas starten, dann „Geräte aktualisieren“.
+- Die Web API liefert keinen Audiostream. AirPlay-/Music-Assistant-Lautsprecher, die kein
+  eigenes Spotify Connect haben, sind darüber nicht erreichbar.
+- Titel fremder Playlists gibt Spotify seit Februar 2026 nicht mehr heraus (403);
+  die ganze Playlist lässt sich trotzdem abspielen.
+- Ratenlimits (HTTP 429) werden respektiert, nicht umgangen.
 
-Playlist-Cover können über `api_operation` mit `operation: upload_playlist_image`,
-`identifier` der Playlist, Base64-JPEG in `raw_body` und
-`content_type: image/jpeg` hochgeladen werden. Spotify validiert Bildgröße und
-Inhalt. Mutationen werden nicht automatisch wiederholt, auch nicht bei einem
-Netzwerkfehler mit unklarem Ausgang.
-
-## Prüfung und Status
-
-- Regressionstest für das neue Playlist-Format mit 13 synthetischen Einträgen.
-- Alte/neue Playlist-Wrapper, null-Einträge und lokale Dateien geprüft.
-- HTTP-Fehler, Timeouts, Rate-Limits, Cache, Playlist-Fallback, Queue,
-  Seitennavigation und API-Zielvalidierung geprüft.
-- Python- und JavaScript-Syntax geprüft; HA-Schnittstellen mit dem Quellstand
-  2026.10.1 abgeglichen.
-- Konto-OAuth und echte Spotify-Wiedergabe müssen nach Installation noch mit
-  deinem Konto getestet werden. Nicht alle 96 Endpunkte wurden live ausgeführt;
-  schreibende Tests würden deine Spotify-Daten verändern.
-
-Tests:
+## Entwicklung
 
 ```bash
-python -m pip install -r requirements-test.txt
-python -m unittest discover -s tests -v
+pip install -r requirements-test.txt && pytest -q
+npm install && npm test
 ```
-
-## Rückbau
-
-Den Spotify-Flex-Konfigurationseintrag über Geräte & Dienste entfernen, die
-Spotify-Flex-Karte und deren Ressource aus dem Dashboard entfernen und den Ordner
-`/config/custom_components/spotify_flex` löschen. Danach HA neu starten. Die
-ursprüngliche Spotify-Integration bleibt unabhängig davon erhalten. Spotify-Daten,
-die du mit den Playlist-Aktionen geändert hast, werden dadurch nicht zurückgesetzt.
-
-## Quellen
-
-- https://developer.spotify.com/documentation/web-api/reference
-- https://developer.spotify.com/documentation/web-api/concepts/scopes
-- https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide
-- https://developers.home-assistant.io/docs/core/entity/media-player/
-- https://github.com/joostlek/python-spotify/issues/774
-

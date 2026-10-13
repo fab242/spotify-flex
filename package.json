@@ -1,0 +1,7 @@
+{
+  "name": "spotify-flex-card-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node tests/test_card.mjs" },
+  "devDependencies": { "happy-dom": "^15.0.0" }
+}
