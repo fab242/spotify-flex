@@ -4,11 +4,13 @@
 
 ## Bestätigt
 - Das bestehende Projekt-Repository ist `fab242/spotify-flex`.
-- Eine grundlegende KI-Projektdokumentation wird über einen eigenen Onboarding-PR vorgeschlagen.
+- Die Projektdateien für ChatGPT und Claude wurden über [Onboarding-PR #1](https://github.com/fab242/spotify-flex/pull/1) in `main` gemergt.
+- **ChatGPT-Schreibtest:** Diese Änderung wurde durch ChatGPT über eine autorisierte GitHub-Schreibaktion auf dem Branch `test/chatgpt-write-sync-20261024` vorgeschlagen. Die Übernahme in `main` erfolgt erst nach Merge des Test-PRs.
 
 ## Noch offen
 - Aktueller fachlicher Entwicklungsstand: aus der vorhandenen Projektarbeit prüfen und hier dokumentieren.
-- Schreibfähigkeit von ChatGPT/Codex und Claude/Claude Code für dieses Repository testen.
+- Nach Merge des ChatGPT-Test-PRs: Claude soll die aktuelle `STATUS.md` aus `main` lesen, eine weitere kleine Ergänzung auf eigenem Branch speichern und einen eigenen PR erstellen.
+- Schreibfähigkeit von Claude/Claude Code für dieses Repository ist noch nicht verifiziert.
 
 ## Arbeitsweise
 Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren. Diese Datei ist keine automatisch erzeugte Live-Statusanzeige.
