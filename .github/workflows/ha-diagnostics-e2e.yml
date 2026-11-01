@@ -8,6 +8,8 @@ on:
       - ha_tests/**
       - .github/workflows/ha-diagnostics-e2e.yml
       - custom_components/spotify_flex/diagnostics.py
+      - STATUS.md
+      - NEXT_STEPS.md
   push:
     branches:
       - main
@@ -15,6 +17,8 @@ on:
       - ha_tests/**
       - .github/workflows/ha-diagnostics-e2e.yml
       - custom_components/spotify_flex/diagnostics.py
+      - STATUS.md
+      - NEXT_STEPS.md
   workflow_dispatch:
 
 permissions:
