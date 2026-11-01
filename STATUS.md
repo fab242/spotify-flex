@@ -47,3 +47,9 @@ Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren.
 - Auf dem Entwicklungsbranch `fix/restricted-connect-devices-20261101` weist `resolve_device()` bekannte Geräte mit `is_restricted=True` vor dem Play-/Queue-Aufruf zurück; das gilt vor und nach dem Refresh der Geräteliste. Unbekannte Zielgeräte behalten die bestehende Refresh-/Fallback-Behandlung.
 - Die zwei zuvor erwarteten XFAILs sind reguläre Tests; fünf zusätzliche Offline-Regressionstests decken eingeschränkte Geräte nach Refresh, gültige explizite Auswahl, automatische Auswahl und unbekannte IDs ab.
 - Der [PR-CI-Lauf #41284762286](https://github.com/fab242/spotify-flex/actions/runs/41284762286) auf Commit `afe44293020dabe7f25214fd869f20d939e2f22b` war erfolgreich: 42 Python-Tests bestanden, 0 XFAILs; JavaScript-Karten-Smoke-Test erfolgreich. Dies ist der Prüfstand vor dieser reinen Dokumentationskorrektur; nach dem Dokumentations-Commit den neuen PR-CI-Lauf separat prüfen. Keine echten Spotify-API- oder HA-Live-Tests; kein Merge oder Deployment.
+
+## P1-Offline-Vertragstests (Entwicklungsbranch, nicht in main)
+
+- Auf `test/p1-ha-contracts-20261101` ergänzt `tests/test_ha_p1.py` isolierte Verträge für Config-Entry-Setup/Unload/Options-Reload, Kontoauswahl, Service-Registrierung/Fehlerübersetzung, WebSocket-Routing/Fehlercodes und Diagnose-Datenminimierung. Keine Produktivcodeänderungen.
+- Tests nutzen simulierte Home-Assistant-Grenzen; insbesondere werden echte HA-Dispatcher-Schemavalidierung, Admin-Rechteprüfung, Lebenszyklus einer laufenden HA-Instanz und echte Spotify-Antworten damit nicht bewiesen.
+- CI-/Testresultate für den neuen Branch müssen nach PR-Erstellung geprüft werden; eventuelle neue Fehler getrennt dokumentieren und Produktivcode nur nach neuer Freigabe ändern.
