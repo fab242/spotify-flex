@@ -1,6 +1,6 @@
 # Projektstatus – Spotify Flex Integration
 
-**Stand: 2026-11-01** (GitHub-Mergestand geprüft gegen `main` @ `865ee8e`; fachliche Tests siehe Prüfstand `f278775` unten)
+**Stand: 2026-11-01** (`main` live geprüft @ `c80ff695874a04de74d27c025a384cf3abbdec75`; PR #12 bleibt ungemergt; ältere Prüfstände unten sind historisch)
 
 ## Bestätigt
 - Das Projekt-Repository ist `fab242/spotify-flex`; Integrationsversion laut `manifest.json`: 1.0.0 (Changelog: 2026-10-13, kompletter Neuaufbau).
@@ -33,7 +33,7 @@
 ## Arbeitsweise
 Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren. Diese Datei ist keine automatisch erzeugte Live-Statusanzeige.
 
-## P0-Integrationstests (Entwicklungsbranch, nicht in `main`)
+## P0-Integrationstests (in `main`; historische Entwicklungsbranch-Prüfungen)
 
 - Isolierte Offline-Testbasis in `tests/test_ha_p0.py` ergänzt: Home-Assistant-Imports als Stubs, Spotify-Antworten ausschließlich simuliert; keine Tokens, keine realen API-Aufrufe und keine HA-Instanz.
 - Testfälle: OAuth-Scopes und Reauth-Kontobindung, Coordinator-401/403/429, Gerätewahl und Grace-Period, doppelte Namen, kein/restriktiertes Gerät, Playback und Queue, URI-Validierung.
@@ -42,14 +42,26 @@ Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren.
 
 - Nachbesserung zu PR #10: Zwei bekannte Varianten eingeschränkter Zielgeräte werden als `strict xfail` dokumentiert, weil `resolve_device` diese aktuell akzeptiert; kein Produktivcode-Fix genehmigt. Drei zusätzliche Offline-Tests prüfen Play/Transfer-Fallback, fehlgeschlagenen Transfer und fehlgeschlagenen zweiten Play-Aufruf. Der abschließende CI-Lauf #41282246964 bestätigt 35 bestandene Python-Tests und 2 erwartete XFAILs; der JavaScript-Karten-Smoke-Test war erfolgreich. Die bekannten Fehler bleiben offen.
 
-## Eingeschränkte Spotify-Connect-Geräte (Fix-PR, noch nicht in main)
+## Eingeschränkte Spotify-Connect-Geräte (PR #11 – inzwischen in `main`)
 
-- Auf dem Entwicklungsbranch `fix/restricted-connect-devices-20261101` weist `resolve_device()` bekannte Geräte mit `is_restricted=True` vor dem Play-/Queue-Aufruf zurück; das gilt vor und nach dem Refresh der Geräteliste. Unbekannte Zielgeräte behalten die bestehende Refresh-/Fallback-Behandlung.
+- Die Änderung entstand auf `fix/restricted-connect-devices-20261101` und ist durch [PR #11](https://github.com/fab242/spotify-flex/pull/11) inzwischen in `main`. `resolve_device()` bekannte Geräte mit `is_restricted=True` vor dem Play-/Queue-Aufruf zurück; das gilt vor und nach dem Refresh der Geräteliste. Unbekannte Zielgeräte behalten die bestehende Refresh-/Fallback-Behandlung.
 - Die zwei zuvor erwarteten XFAILs sind reguläre Tests; fünf zusätzliche Offline-Regressionstests decken eingeschränkte Geräte nach Refresh, gültige explizite Auswahl, automatische Auswahl und unbekannte IDs ab.
-- Der [PR-CI-Lauf #41284762286](https://github.com/fab242/spotify-flex/actions/runs/41284762286) auf Commit `afe44293020dabe7f25214fd869f20d939e2f22b` war erfolgreich: 42 Python-Tests bestanden, 0 XFAILs; JavaScript-Karten-Smoke-Test erfolgreich. Dies ist der Prüfstand vor dieser reinen Dokumentationskorrektur; nach dem Dokumentations-Commit den neuen PR-CI-Lauf separat prüfen. Keine echten Spotify-API- oder HA-Live-Tests; kein Merge oder Deployment.
+- Der [PR-CI-Lauf #41284762286](https://github.com/fab242/spotify-flex/actions/runs/41284762286) auf Commit `afe44293020dabe7f25214fd869f20d939e2f22b` war erfolgreich: 42 Python-Tests bestanden, 0 XFAILs; JavaScript-Karten-Smoke-Test erfolgreich. Dies war der historische Prüfstand vor dem Merge. PR #11 wurde als Merge-Commit `c80ff695874a04de74d27c025a384cf3abbdec75` übernommen; [Push-CI #41285851474](https://github.com/fab242/spotify-flex/actions/runs/41285851474) erfolgreich (42 Python-Tests, JavaScript-Smoke-Test). Keine echten Spotify-API- oder HA-Live-Tests; kein HA-Deployment.
 
 ## P1-Offline-Vertragstests (Entwicklungsbranch, nicht in main)
 
 - Auf `test/p1-ha-contracts-20261101` ergänzt `tests/test_ha_p1.py` isolierte Verträge für Config-Entry-Setup/Unload/Options-Reload, Kontoauswahl, Service-Registrierung/Fehlerübersetzung, WebSocket-Routing/Fehlercodes und Diagnose-Datenminimierung. Keine Produktivcodeänderungen.
 - Tests nutzen simulierte Home-Assistant-Grenzen; insbesondere werden echte HA-Dispatcher-Schemavalidierung, Admin-Rechteprüfung, Lebenszyklus einer laufenden HA-Instanz und echte Spotify-Antworten damit nicht bewiesen.
-- PR #12: Erster [CI-Lauf #41286165542](https://github.com/fab242/spotify-flex/actions/runs/41286165542) scheiterte an der P1-Test-Fixture (`Vol.Range` akzeptierte keine Positionsargumente); ausschließlich die Test-Fixture wurde korrigiert. [CI-Lauf #41286209866](https://github.com/fab242/spotify-flex/actions/runs/41286209866) auf `34084363905d29db97d45cc70fdbde85bdb587a9` war erfolgreich: 67 Python-Tests bestanden, JavaScript-Karten-Smoke-Test erfolgreich. Keine Produktivcodeänderung, keine echten HA-/Spotify-Live-Tests. Nach diesem Dokumentations-Commit neuen CI-Lauf separat verifizieren.
+- PR #12: Erster [CI-Lauf #41286165542](https://github.com/fab242/spotify-flex/actions/runs/41286165542) scheiterte an der P1-Test-Fixture (`Vol.Range` akzeptierte keine Positionsargumente); ausschließlich die Test-Fixture wurde korrigiert. [CI-Lauf #41286209866](https://github.com/fab242/spotify-flex/actions/runs/41286209866) auf `34084363905d29db97d45cc70fdbde85bdb587a9` war erfolgreich: 67 Python-Tests bestanden, JavaScript-Karten-Smoke-Test erfolgreich. Keine Produktivcodeänderung, keine echten HA-/Spotify-Live-Tests. Der abschließende [CI-Lauf #41286271859](https://github.com/fab242/spotify-flex/actions/runs/41286271859) war auf `bb52c7034beea3e010d42841b0da51da9d3fb56f` ebenfalls erfolgreich (67 Python-Tests, JavaScript-Smoke-Test).
+
+
+## P1-PR #12 – Nachbesserung und dokumentierte Grenzen (Entwicklungsbranch)
+
+- Im bestehenden Branch `test/p1-ha-contracts-20261101` wurde ausschließlich `tests/test_ha_p1.py` nachgebessert: Fixture prüft Wiederherstellung der `sys.modules`-Einträge und `sfcore`-Paketattribute, zwei verschiedene Modulimport-Reihenfolgen; deklarierte Admin- und Schema-Verdrahtung wird überprüft, aber keine echte HA-Berechtigungsprüfung oder Laufzeit-Schemavalidierung behauptet. `tests/conftest.py` und Produktivcode bleiben unverändert.
+- [PR-CI #41287145684](https://github.com/fab242/spotify-flex/actions/runs/41287145684) für Commit `4e46fc20d161acbe10c84d72450d7d2a3ce6dd06` erfolgreich: **75 Python-Tests bestanden, 5 erwartete `strict xfail`**, JavaScript-Karten-Smoke-Test erfolgreich. Die fünf XFAILs sind keine bestandenen Sicherheitsprüfungen. Abschließende CI nach Dokumentationscommits separat prüfen.
+- Kein Test gegen eine echte HA-Instanz, tatsächliche Admin-Rechte, reale HA-Schemavalidierung oder Spotify-Web-API durchgeführt.
+
+### Separater Datenschutzbefund (kein Produktivcode-Fix genehmigt)
+
+- Fünf parametrisierte synthetische Negativfälle zeigen im unveränderten `diagnostics.py` den derzeit unbereinigten Export von `entry.options.access_token`, verschachteltem `entry.options.oauth.refresh_token`, `api.last_error`, `player_error` und `device_error`, sofern diese Felder Test-Geheimnisse enthalten. Die Fälle sind mit `strict xfail` markiert, damit spätere unerwartete Erfolge auffallen; sie verwenden ausschließlich erfundene Sentinels, keine realen Zugangsdaten.
+- Befund gilt für den getesteten Datenpfad mit simuliertem HA-Diagnose-Redaktor. Ob solche Werte im realen HA-Betrieb auftreten, ist damit nicht nachgewiesen. `entry.data`-Redaktion und echte HA-Admin-Durchsetzung benötigen HA-nahe Tests. Keine Produktivcodeänderung ohne eigene Fehleranalyse und ausdrückliche Freigabe.
