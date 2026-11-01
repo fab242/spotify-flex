@@ -186,6 +186,96 @@ def test_invalid_uri_never_calls_spotify(ha_modules):
     assert api.actions == []
 
 
+@pytest.mark.xfail(strict=True, reason="Known restricted target is returned by resolve_device; production fix requires separate approval")
+def test_explicit_known_restricted_device_must_be_rejected(ha_modules):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("restricted", restricted=True)])
+    c = coordinator(mod, api)
+    c.devices = api.device_list
+    with pytest.raises(SpotifyNoDevice):
+        run(playback.resolve_device(c, "restricted"))
+
+
+@pytest.mark.xfail(strict=True, reason="Previously selected restricted target is returned by resolve_device; production fix requires separate approval")
+def test_selected_known_restricted_device_must_be_rejected(ha_modules):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("restricted", restricted=True)])
+    c = coordinator(mod, api)
+    c.devices = api.device_list
+    c.select_device("restricted")
+    with pytest.raises(SpotifyNoDevice):
+        run(playback.resolve_device(c))
+
+
+def test_play_no_device_fallback_transfers_then_retries_once(ha_modules, monkeypatch):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("a", active=True)])
+    c = coordinator(mod, api)
+    c.devices = api.device_list
+    sleeps = []
+
+    async def no_wait(seconds):
+        sleeps.append(seconds)
+
+    async def play(device_id, **kwargs):
+        api.actions.append(("play", device_id, kwargs))
+        if sum(action[0] == "play" for action in api.actions) == 1:
+            raise SpotifyNoDevice("asleep")
+
+    api.play = play
+    monkeypatch.setattr(playback.asyncio, "sleep", no_wait)
+    assert run(playback.play_uri(c, "spotify:track:TEST")) == "a"
+    assert [action[0] for action in api.actions] == ["play", "transfer", "play"]
+    assert api.actions[1] == ("transfer", "a", False)
+    assert sleeps == [1.0]
+    assert c.selected_device == "a"
+
+
+def test_play_fallback_does_not_retry_failed_transfer(ha_modules, monkeypatch):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("a", active=True)])
+    c = coordinator(mod, api)
+    c.devices = api.device_list
+
+    async def play(device_id, **kwargs):
+        api.actions.append(("play", device_id, kwargs))
+        raise SpotifyNoDevice("asleep")
+
+    async def transfer(device_id, play=False):
+        api.actions.append(("transfer", device_id, play))
+        raise SpotifyError("transfer failed", 403)
+
+    api.play = play
+    api.transfer = transfer
+    with pytest.raises(SpotifyError, match="transfer failed"):
+        run(playback.play_uri(c, "spotify:track:TEST"))
+    assert [action[0] for action in api.actions] == ["play", "transfer"]
+    assert c.selected_device is None
+
+
+def test_play_fallback_second_play_failure_propagates(ha_modules, monkeypatch):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("a", active=True)])
+    c = coordinator(mod, api)
+    c.devices = api.device_list
+
+    async def no_wait(seconds):
+        pass
+
+    async def play(device_id, **kwargs):
+        api.actions.append(("play", device_id, kwargs))
+        if sum(action[0] == "play" for action in api.actions) == 1:
+            raise SpotifyNoDevice("asleep")
+        raise SpotifyError("retry failed", 503)
+
+    api.play = play
+    monkeypatch.setattr(playback.asyncio, "sleep", no_wait)
+    with pytest.raises(SpotifyError, match="retry failed"):
+        run(playback.play_uri(c, "spotify:track:TEST"))
+    assert [action[0] for action in api.actions] == ["play", "transfer", "play"]
+    assert c.selected_device is None
+
+
 def test_oauth_contract_scopes_and_reauth_account_guard(monkeypatch):
     """Exercise real config flow with HA OAuth interface stubs, no HTTP calls."""
     module(monkeypatch, "probatio", Schema=lambda x: x, Optional=lambda *a, **k: a[0],
