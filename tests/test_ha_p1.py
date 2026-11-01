@@ -6,6 +6,7 @@ import asyncio
 import importlib
 import sys
 import types
+from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -463,12 +464,8 @@ def synthetic_diagnostics_entry():
 @pytest.mark.parametrize("location", [
     "options", "nested_options", "api_error", "player_error", "device_error"
 ])
-@pytest.mark.xfail(strict=True, reason=(
-    "Known diagnostic data-minimization gap: production forwards these fields "
-    "without redaction. Product code needs separate approval."
-))
 def test_diagnostics_synthetic_secret_must_not_be_exported(ha_contract, location):
-    """Known security contract gap. No real credentials are used or stored."""
+    """Regressions: synthetic secrets from five formerly vulnerable paths are excluded."""
     entry = synthetic_diagnostics_entry()
     sentinel = "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"
     if location == "options":
@@ -503,3 +500,81 @@ def test_p1_modules_can_reimport_in_different_orders(ha_contract, monkeypatch, o
         assert [module.__name__ for module in modules] == [
             f"sfcore.{name}" for name in order
         ]
+
+
+@pytest.mark.parametrize("known, expected", [
+    ({"player_interval": 30, "device_interval": 120},
+     {"player_interval": 30, "device_interval": 120}),
+    ({"poll_interval": 45, "player_interval": 10, "device_interval": 3600},
+     {"player_interval": 10, "device_interval": 3600, "poll_interval": 45}),
+    ({"player_interval": True, "device_interval": "120", "poll_interval": 60.0},
+     {}),
+    ({"access_token": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+      "oauth": {"refresh_token": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"},
+      "player_interval": 25, "unknown_option": "private-value"},
+     {"player_interval": 25}),
+])
+def test_diagnostics_exports_only_known_integer_options(ha_contract, known, expected):
+    entry = synthetic_diagnostics_entry()
+    entry.options = known
+    before = deepcopy(entry.options)
+    result = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert result["options"] == expected
+    assert entry.options == before
+    assert "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY" not in str(result)
+
+
+@pytest.mark.parametrize("field", ["api", "player", "device"])
+@pytest.mark.parametrize("unsafe_value", [
+    "error: SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+    {"nested": {"token": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"}},
+    "",
+])
+def test_diagnostics_error_text_is_fixed_placeholder(ha_contract, field, unsafe_value):
+    entry = synthetic_diagnostics_entry()
+    if field == "api":
+        entry.runtime_data.api.last_error = unsafe_value
+    else:
+        setattr(entry.runtime_data, f"{field}_error", unsafe_value)
+    original = deepcopy(unsafe_value)
+    result = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    output = result["api"]["last_error"] if field == "api" else result[f"{field}_error"]
+    assert output == "**REDACTED**"
+    assert unsafe_value == original
+    assert "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY" not in str(result)
+
+
+def test_diagnostics_non_sensitive_fields_and_missing_errors_stay_compatible(ha_contract):
+    entry = synthetic_diagnostics_entry()
+    entry.options = {"device_interval": 120, "player_interval": 30}
+    entry.runtime_data.api.last_status = 429
+    entry.runtime_data.api.retry_after = 17
+    entry.runtime_data.api.request_count = 6
+    entry.runtime_data.player_forbidden = True
+    entry.runtime_data.devices = [{
+        "id": "SYNTHETIC_FAKE_DEVICE_ID", "name": "Living room",
+        "type": "Speaker", "is_active": True, "is_restricted": False,
+    }]
+    entry.runtime_data.data = {
+        "playback": {"is_playing": True, "device": {"type": "Speaker"}},
+        "item": {"type": "track"},
+    }
+    data = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert set(data) == {
+        "version", "entry", "options", "api", "player_error",
+        "player_forbidden", "device_error", "devices", "playback",
+    }
+    assert data["api"] == {
+        "last_status": 429, "last_error": None, "retry_after": 17, "request_count": 6,
+    }
+    assert data["player_error"] is None and data["device_error"] is None
+    assert data["player_forbidden"] is True
+    assert data["options"] == {"player_interval": 30, "device_interval": 120}
+    assert data["devices"] == [{
+        "name": "Living room", "type": "Speaker",
+        "is_active": True, "is_restricted": False,
+    }]
+    assert data["playback"] == {
+        "is_playing": True, "device_type": "Speaker", "item_type": "track",
+    }
+    assert "SYNTHETIC_FAKE_DEVICE_ID" not in str(data)
