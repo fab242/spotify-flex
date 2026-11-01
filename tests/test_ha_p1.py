@@ -78,7 +78,7 @@ def ha_contract(monkeypatch):
             return t
 
         @staticmethod
-        def Range(**kwargs):
+        def Range(*args, **kwargs):
             return lambda x: x
 
         @staticmethod
