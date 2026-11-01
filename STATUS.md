@@ -41,3 +41,9 @@ Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren.
 - Offene Grenzen: Stub-Tests ersetzen keine echten HA-Lebenszyklus- oder Spotify-End-to-End-Tests. Beobachtete Risikostelle: Ein explizit ausgewähltes bekanntes, aber eingeschränktes Gerät wird in `resolve_device` nicht vorab verworfen; kein Produktivcode geändert.
 
 - Nachbesserung zu PR #10: Zwei bekannte Varianten eingeschränkter Zielgeräte werden als `strict xfail` dokumentiert, weil `resolve_device` diese aktuell akzeptiert; kein Produktivcode-Fix genehmigt. Drei zusätzliche Offline-Tests prüfen Play/Transfer-Fallback, fehlgeschlagenen Transfer und fehlgeschlagenen zweiten Play-Aufruf. Der abschließende CI-Lauf #41282246964 bestätigt 35 bestandene Python-Tests und 2 erwartete XFAILs; der JavaScript-Karten-Smoke-Test war erfolgreich. Die bekannten Fehler bleiben offen.
+
+## Eingeschränkte Spotify-Connect-Geräte (Fix-PR, noch nicht in main)
+
+- Auf dem Entwicklungsbranch `fix/restricted-connect-devices-20261101` weist `resolve_device()` bekannte Geräte mit `is_restricted=True` vor dem Play-/Queue-Aufruf zurück; das gilt vor und nach dem Refresh der Geräteliste. Unbekannte Zielgeräte behalten die bestehende Refresh-/Fallback-Behandlung.
+- Die zwei zuvor erwarteten XFAILs sind reguläre Tests; fünf zusätzliche Offline-Regressionstests decken eingeschränkte Geräte nach Refresh, gültige explizite Auswahl, automatische Auswahl und unbekannte IDs ab.
+- Der [PR-CI-Lauf #41284762286](https://github.com/fab242/spotify-flex/actions/runs/41284762286) auf Commit `afe44293020dabe7f25214fd869f20d939e2f22b` war erfolgreich: 42 Python-Tests bestanden, 0 XFAILs; JavaScript-Karten-Smoke-Test erfolgreich. Dies ist der Prüfstand vor dieser reinen Dokumentationskorrektur; nach dem Dokumentations-Commit den neuen PR-CI-Lauf separat prüfen. Keine echten Spotify-API- oder HA-Live-Tests; kein Merge oder Deployment.
