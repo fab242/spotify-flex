@@ -19,12 +19,12 @@
 - Issues: im Repository keine vorhanden (offen oder geschlossen). Im Code und in der README sind keine TODO/FIXME-Hinweise vermerkt.
 - Nicht geprüft: Verhalten gegen die echte Spotify-API und ein laufendes Home Assistant. Bekannte Fehler: keine dokumentiert; für die Fehlersuche werden konkrete Symptome (Logs, Diagnose, Beschreibung) benötigt.
 
-## CI-Einführung (Entwicklungsbranch, noch nicht in `main`)
+## CI-Einführung (in `main` seit PR #8)
 
 - Ausgangsstand `main`: `3f03685e8389af021001a6f00f163407496ce47b`.
 - Der temporäre Bootstrap-Workflow hat im [Actions-Lauf #41280128037](https://github.com/fab242/spotify-flex/actions/runs/41280128037) erfolgreich `npm install --package-lock-only --ignore-scripts`, `npm ci --ignore-scripts` und `npm test` ausgeführt (`card smoke test OK`).
 - Das npm-generierte `package-lock.json` stammt aus Artifact `13072494679` (ZIP-SHA-256 `4f048c3ccfd8d94526a46cf447e153123e7928b87492ff5844990260334dfe44`); JSON, vier aufgelöste Pakete und Registry-URLs wurden geprüft.
-- Der reguläre [PR-CI-Lauf #41280355504](https://github.com/fab242/spotify-flex/actions/runs/41280355504) war erfolgreich: Python `21 passed in 2.06s`, JavaScript `card smoke test OK` und `npm ci` erfolgreich. Anschließend wurden die Action-Majors wegen der protokollierten Node-20-Deprecation-Warnung auf v7 angehoben; die erneute CI-Ausführung für diese Änderung ist separat zu verifizieren.
+- Der reguläre [PR-CI-Lauf #41280355504](https://github.com/fab242/spotify-flex/actions/runs/41280355504) war erfolgreich: Python `21 passed in 2.06s`, JavaScript `card smoke test OK` und `npm ci` erfolgreich. Anschließend wurden die Action-Majors wegen der protokollierten Node-20-Deprecation-Warnung auf v7 angehoben; der abschließende PR-CI-Lauf #41280439795 mit Actions v7 war erfolgreich (21 Python-Tests, JavaScript-Smoke-Test, npm ci). PR #8 wurde mit Commit 58151f24a05ca7def1193e991f40127b50915ea2 gemergt; Push-CI-Lauf #41280645587 auf main war in beiden Jobs erfolgreich.
 - Keine Prüfung gegen ein laufendes Home Assistant oder die echte Spotify-API; kein Deployment.
 
 ## Noch offen
