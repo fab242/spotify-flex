@@ -69,12 +69,18 @@ def _safe_bool(value: object) -> bool | None:
     return value if type(value) is bool else None
 
 
-def _safe_int(value: object) -> int | None:
-    return value if type(value) is int else None
+def _safe_int(value: object, minimum: int = 0, maximum: int = 1_000_000_000) -> int | None:
+    return value if type(value) is int and minimum <= value <= maximum else None
 
 
 def _safe_number(value: object) -> int | float | None:
-    return value if type(value) in (int, float) and isfinite(value) else None
+    """Allow finite, nonnegative retry periods without huge or untrusted values."""
+    max_retry_seconds = 365 * 24 * 60 * 60
+    if type(value) is int:
+        return value if 0 <= value <= max_retry_seconds else None
+    if type(value) is float and isfinite(value):
+        return value if 0 <= value <= max_retry_seconds else None
+    return None
 
 
 def _safe_device(device: dict) -> dict:
@@ -93,7 +99,7 @@ async def async_get_config_entry_diagnostics(hass, entry) -> dict:
         "version": VERSION,
         "entry": _safe_entry_data(entry.data),
         "options": _safe_options(entry.options),
-        "api": {"last_status": _safe_int(c.api.last_status), "last_error": _safe_error(c.api.last_error),
+        "api": {"last_status": _safe_int(c.api.last_status, 100, 599), "last_error": _safe_error(c.api.last_error),
                 "retry_after": _safe_number(c.api.retry_after), "request_count": _safe_int(c.api.request_count)},
         "player_error": _safe_error(c.player_error),
         "player_forbidden": _safe_bool(c.player_forbidden),
