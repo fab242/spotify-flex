@@ -25,6 +25,7 @@
 - [x] Offline-P0-Randfalltests für eingeschränkte bekannte Geräte (2 `strict xfail`) und Play/Transfer-Fallback (3 Testfälle) ergänzt.
 - [x] CI nach der P0-Nachbesserung geprüft: [PR-Lauf #41282246964](https://github.com/fab242/spotify-flex/actions/runs/41282246964) auf `d1bf79ce4570521527d3f44bb08d6c8cb74f92fa` erfolgreich (35 Python-Tests bestanden, 2 erwartete `strict xfail`, JavaScript-Karten-Smoke-Test erfolgreich).
 - [x] Produktivcode-Fix für eingeschränkte bekannte Zielgeräte separat geplant und auf Entwicklungsbranch umgesetzt; kein Merge.
-- [ ] CI und Review des Fix-PR für eingeschränkte Geräte verifizieren; Merge nur mit separater ausdrücklicher Freigabe.
+- [x] PR #11 lesend geprüft: Diff auf vier genehmigte Dateien begrenzt, mergefähig (`clean`); [PR-CI #41284762286](https://github.com/fab242/spotify-flex/actions/runs/41284762286) auf `afe44293020dabe7f25214fd869f20d939e2f22b` erfolgreich (42 Python-Tests bestanden, 0 XFAILs, JavaScript-Karten-Smoke-Test erfolgreich).
+- [ ] Nach dieser Dokumentationskorrektur den neuen PR-CI-Lauf prüfen; Merge nach `main` ausschließlich mit separater ausdrücklicher Freigabe. Offline-Stubs ersetzen keine echten HA-/Spotify-Live-Tests.
 - [ ] P1: HA-Config-Entry-Lebenszyklus, Dienste, WebSocket und Diagnosen separat planen.
 - [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.
