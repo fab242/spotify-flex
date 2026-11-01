@@ -21,6 +21,9 @@
 
 - [x] Isolierte HA-Import-Stubs und Spotify-API-Fakes für P0-Tests ergänzen (`tests/test_ha_p0.py`).
 - [x] Offline-P0-Testfälle für OAuth-Kontobindung, Geräte-/Player-Zustände und API-Fehler ergänzen.
-- [x] PR-CI #41281860384 geprüft: 32 Python-Tests und JavaScript-Karten-Smoke-Test erfolgreich.
+- [x] PR-CI #41281860384 und abschließenden PR-CI-Lauf #41281912338 geprüft: jeweils 32 Python-Tests und JavaScript-Karten-Smoke-Test erfolgreich.
+- [x] Offline-P0-Randfalltests für eingeschränkte bekannte Geräte (2 `strict xfail`) und Play/Transfer-Fallback (3 Testfälle) ergänzt.
+- [ ] CI nach der P0-Nachbesserung einschließlich erwarteter XFAILs erneut prüfen.
+- [ ] Produktivcode-Fix für eingeschränkte bekannte Zielgeräte nur nach gesonderter Planung und Freigabe prüfen.
 - [ ] P1: HA-Config-Entry-Lebenszyklus, Dienste, WebSocket und Diagnosen separat planen.
 - [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.
