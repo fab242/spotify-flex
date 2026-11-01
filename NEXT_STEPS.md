@@ -23,7 +23,7 @@
 - [x] Offline-P0-Testfälle für OAuth-Kontobindung, Geräte-/Player-Zustände und API-Fehler ergänzen.
 - [x] PR-CI #41281860384 und abschließenden PR-CI-Lauf #41281912338 geprüft: jeweils 32 Python-Tests und JavaScript-Karten-Smoke-Test erfolgreich.
 - [x] Offline-P0-Randfalltests für eingeschränkte bekannte Geräte (2 `strict xfail`) und Play/Transfer-Fallback (3 Testfälle) ergänzt.
-- [ ] CI nach der P0-Nachbesserung einschließlich erwarteter XFAILs erneut prüfen.
+- [x] CI nach der P0-Nachbesserung geprüft: [PR-Lauf #41282246964](https://github.com/fab242/spotify-flex/actions/runs/41282246964) auf `d1bf79ce4570521527d3f44bb08d6c8cb74f92fa` erfolgreich (35 Python-Tests bestanden, 2 erwartete `strict xfail`, JavaScript-Karten-Smoke-Test erfolgreich).
 - [ ] Produktivcode-Fix für eingeschränkte bekannte Zielgeräte nur nach gesonderter Planung und Freigabe prüfen.
 - [ ] P1: HA-Config-Entry-Lebenszyklus, Dienste, WebSocket und Diagnosen separat planen.
 - [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.
