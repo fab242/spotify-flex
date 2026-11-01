@@ -1,6 +1,6 @@
 # Projektstatus – Spotify Flex Integration
 
-**Stand: 2026-11-01** (geprüft gegen `main` @ `f278775`)
+**Stand: 2026-11-01** (GitHub-Mergestand geprüft gegen `main` @ `865ee8e`; fachliche Tests siehe Prüfstand `f278775` unten)
 
 ## Bestätigt
 - Das Projekt-Repository ist `fab242/spotify-flex`; Integrationsversion laut `manifest.json`: 1.0.0 (Changelog: 2026-10-13, kompletter Neuaufbau).
@@ -10,8 +10,9 @@
   - [#3](https://github.com/fab242/spotify-flex/pull/3) KI-Übergabe v1.2.1 für ChatGPT und Claude.
   - [#4](https://github.com/fab242/spotify-flex/pull/4) Claude-Code-Schreibtest (Branch `test/claude-write-sync-20261031`).
   - [#5](https://github.com/fab242/spotify-flex/pull/5) Aktualisierung von Status, Entscheidungen und nächsten Schritten.
+  - [#6](https://github.com/fab242/spotify-flex/pull/6) Dokumentation von Projektzielen, Umfang und fachlichem Stand.
 - Schreibzugriff von Claude Code auf dieses Repository per Branch/PR ist durch PR #4 belegt.
-- Zum Stand dieser Prüfung gibt es keine offenen PRs.
+- Bei der Bestandsaufnahme vor diesem Bereinigungs-PR (2026-11-01) gab es keine offenen PRs; den aktuellen PR-Status bitte live auf GitHub prüfen.
 
 ## Fachlicher Stand (geprüft 2026-11-01, `main` @ `f278775`)
 - Tests: `pytest tests` → 21 passed; `node tests/test_card.mjs` → "card smoke test OK" (Karten-Test ist ein kleiner Smoke-Test).
