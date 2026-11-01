@@ -847,3 +847,65 @@ def test_ha_2026_6_redactor_used_by_diagnostic_contract(ha_contract):
     assert "SYNTHETIC_SECRET" not in str(result)
     assert "SYNTHETIC_ACCOUNT_NAME" not in str(result)
     assert "private_future_data" not in str(result)
+
+
+@pytest.mark.parametrize("entry_state, no_attribute", [
+    ("not_loaded", True),
+    ("setup_retry", False),
+    ("setup_error", True),
+    ("loaded", True),
+])
+def test_diagnostics_missing_coordinator_is_redacted_and_schema_compatible(
+        ha_contract, entry_state, no_attribute):
+    """Absent/None coordinator must not expose private fields or fake HA state."""
+    entry = fake_entry(state=entry_state)
+    if no_attribute:
+        del entry.runtime_data
+    entry.title = "SYNTHETIC_PRIVATE_ACCOUNT"
+    entry.reason = "SYNTHETIC_PRIVATE_ERROR"
+    entry.data = {
+        "name": "SYNTHETIC_PRIVATE_ACCOUNT",
+        "token": {"access_token": "SYNTHETIC_PRIVATE_TOKEN"},
+        "future_secret": {"refresh_token": "SYNTHETIC_PRIVATE_TOKEN"},
+        "email": "", "auth_implementation": None,
+    }
+    entry.options = {
+        "player_interval": 30, "device_interval": 120,
+        "access_token": "SYNTHETIC_PRIVATE_TOKEN",
+    }
+    before_data, before_options = deepcopy(entry.data), deepcopy(entry.options)
+    output = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert set(output) == {
+        "version", "entry", "options", "api", "player_error",
+        "player_forbidden", "device_error", "devices", "playback",
+    }
+    assert output["entry"] == {
+        "name": "**REDACTED**", "token": "**REDACTED**",
+        "email": "", "auth_implementation": None,
+    }
+    assert output["options"] == {"player_interval": 30, "device_interval": 120}
+    assert output["api"] == {
+        "last_status": None, "last_error": None,
+        "retry_after": None, "request_count": None,
+    }
+    assert output["devices"] == []
+    assert output["player_error"] is None
+    assert output["player_forbidden"] is None
+    assert output["device_error"] is None
+    assert output["playback"] == {
+        "is_playing": None, "device_type": None, "item_type": None,
+    }
+    assert all(secret not in str(output) for secret in (
+        "SYNTHETIC_PRIVATE_ACCOUNT", "SYNTHETIC_PRIVATE_TOKEN",
+        "SYNTHETIC_PRIVATE_ERROR",
+    ))
+    assert entry.data == before_data
+    assert entry.options == before_options
+
+
+def test_diagnostics_does_not_hide_malformed_present_coordinator(ha_contract):
+    """No broad exception swallowing: missing fields on a present coordinator fail."""
+    entry = fake_entry()
+    entry.runtime_data = SimpleNamespace(data={})
+    with pytest.raises(AttributeError):
+        run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
