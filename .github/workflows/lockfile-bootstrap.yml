@@ -1,0 +1,39 @@
+name: Lockfile bootstrap (temporary)
+
+on:
+  push:
+    branches:
+      - ci/lockfile-bootstrap-20261101
+    paths:
+      - .github/workflows/lockfile-bootstrap.yml
+
+permissions:
+  contents: read
+
+jobs:
+  generate-lockfile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+      - name: Generate lockfile without running package scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify reproducible install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run card smoke test
+        run: npm test
+      - name: Upload generated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: spotify-flex-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
