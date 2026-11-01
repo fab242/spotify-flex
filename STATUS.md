@@ -1,6 +1,6 @@
 # Projektstatus – Spotify Flex Integration
 
-**Stand: 2026-11-01** (`main` live geprüft @ `c80ff695874a04de74d27c025a384cf3abbdec75`; PR #12 bleibt ungemergt; ältere Prüfstände unten sind historisch)
+**Stand: 2026-11-01** (`main` live geprüft @ `edaa3d357702e2cd56ada8c3b41548f290086123`; PR #12 gemergt, PR #13 als separater Datenschutz-Fix offen; ältere Prüfstände unten sind historisch)
 
 ## Bestätigt
 - Das Projekt-Repository ist `fab242/spotify-flex`; Integrationsversion laut `manifest.json`: 1.0.0 (Changelog: 2026-10-13, kompletter Neuaufbau).
@@ -65,3 +65,11 @@ Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren.
 
 - Fünf parametrisierte synthetische Negativfälle zeigen im unveränderten `diagnostics.py` den derzeit unbereinigten Export von `entry.options.access_token`, verschachteltem `entry.options.oauth.refresh_token`, `api.last_error`, `player_error` und `device_error`, sofern diese Felder Test-Geheimnisse enthalten. Die Fälle sind mit `strict xfail` markiert, damit spätere unerwartete Erfolge auffallen; sie verwenden ausschließlich erfundene Sentinels, keine realen Zugangsdaten.
 - Befund gilt für den getesteten Datenpfad mit simuliertem HA-Diagnose-Redaktor. Ob solche Werte im realen HA-Betrieb auftreten, ist damit nicht nachgewiesen. `entry.data`-Redaktion und echte HA-Admin-Durchsetzung benötigen HA-nahe Tests. Keine Produktivcodeänderung ohne eigene Fehleranalyse und ausdrückliche Freigabe.
+
+ 
+## Diagnose-Datenschutz – Fix-PR #13 (Entwicklungsbranch, nicht in `main`)
+
+- Ausgangsstand `main`: `edaa3d357702e2cd56ada8c3b41548f290086123` nach bestätigtem Merge von [PR #12](https://github.com/fab242/spotify-flex/pull/12). [Push-CI #41288020623](https://github.com/fab242/spotify-flex/actions/runs/41288020623) erfolgreich: 75 Python-Tests bestanden, fünf erwartete XFAILs, JavaScript-Karten-Smoke-Test erfolgreich.
+- Auf Branch `fix/diagnostics-sensitive-data-20261101` beschränkt [PR #13](https://github.com/fab242/spotify-flex/pull/13) den Export von `entry.options` auf bekannte ganzzahlige `player_interval`, `device_interval` und `poll_interval`; unbekannte Werte, Boolesche Werte und Strings werden nicht exportiert. Die bisherigen Freitexte in `api.last_error`, `player_error` und `device_error` werden bei vorhandenen Fehlern durch `**REDACTED**` ersetzt, `None` bleibt erhalten. Unveränderte Struktur, Status-/Zählerdaten, Gerätetypen und die bestehende HA-Redaktion von `entry.data` bleiben erhalten. Weitere Produktivdateien wurden nicht geändert.
+- Die fünf bisherigen `strict xfail` sind reguläre Regressionstests. Zusätzliche synthetische Sicherheitsfälle prüfen Options-Positivliste, Fehlertexte und -objekte, Nichtmutation, Ergebnisstruktur und nicht-sensitive Diagnosedaten. [PR-CI #41288638095](https://github.com/fab242/spotify-flex/actions/runs/41288638095) auf `cf803a49d92915448a04bf62da42eb885ee97913` erfolgreich: **94 Python-Tests bestanden, 0 XFAILs**, JavaScript-Karten-Smoke-Test erfolgreich. Nach den Dokumentationscommits abschließende CI separat verifizieren.
+- Bekannte Grenzen: Nur Offline-Tests mit simuliertem HA-Diagnose-Redaktor; echte HA-Diagnosedownloads, Admin-Berechtigungen, Spotify-API und laufende HA-Instanzen nicht geprüft. Gerätnamen und weitere potenziell identifizierende Diagnose-Metadaten wurden nicht in diesen fünf XFAIL-Fix einbezogen; gesonderte Datenschutzprüfung sinnvoll. Kein Merge oder Live-Deployment autorisiert.
