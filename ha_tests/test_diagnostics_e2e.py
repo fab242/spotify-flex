@@ -36,11 +36,14 @@ PRIVATE_MARKERS = (
 )
 
 
-def _entry(*, loaded: bool = True) -> MockConfigEntry:
+def _entry(*, loaded: bool = True,
+           state: ConfigEntryState | None = None) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Synthetic account for isolated diagnostics",
-        state=ConfigEntryState.LOADED if loaded else ConfigEntryState.NOT_LOADED,
+        state=state if state is not None else (
+            ConfigEntryState.LOADED if loaded else ConfigEntryState.NOT_LOADED
+        ),
         data={
             "name": PRIVATE_MARKERS[0],
             "token": {
@@ -212,30 +215,95 @@ async def test_real_http_platform_issue_fields_are_not_auto_redacted(
     assert issue["data"]["identifier"] == "SYNTHETIC_ISSUE_WRAPPER_PRIVATE"
 
 
-async def test_unloaded_entry_has_no_coordinator(hass):
-    """Baseline: direct handler raises without runtime_data before the fix."""
-    entry = _entry(loaded=False)
+@pytest.mark.parametrize("state", [
+    ConfigEntryState.NOT_LOADED,
+    ConfigEntryState.SETUP_RETRY,
+    ConfigEntryState.SETUP_ERROR,
+    ConfigEntryState.LOADED,
+])
+async def test_missing_coordinator_returns_safe_diagnostics_direct(hass, state):
+    """Unavailable runtime_data must never cause errors or expose credentials."""
+    entry = _entry(loaded=False, state=state)
     entry.add_to_hass(hass)
-    assert entry.state == ConfigEntryState.NOT_LOADED
-    with pytest.raises((AttributeError, RuntimeError, TypeError)):
-        await async_get_config_entry_diagnostics(hass, entry)
+    assert not hasattr(entry, "runtime_data")
+    before_data = deepcopy(dict(entry.data))
+    before_options = dict(entry.options)
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert set(result) == {
+        "version", "entry", "options", "api", "player_error",
+        "player_forbidden", "device_error", "devices", "playback",
+    }
+    assert result["entry"] == {
+        "name": "**REDACTED**", "token": "**REDACTED**",
+        "email": "", "auth_implementation": None,
+    }
+    assert result["options"] == {"player_interval": 30, "device_interval": 120}
+    assert result["api"] == {
+        "last_status": None, "last_error": None,
+        "retry_after": None, "request_count": None,
+    }
+    assert result["player_error"] is None
+    assert result["device_error"] is None
+    assert result["player_forbidden"] is None
+    assert result["devices"] == []
+    assert result["playback"] == {
+        "is_playing": None, "device_type": None, "item_type": None,
+    }
+    assert all(marker not in str(result) for marker in PRIVATE_MARKERS)
+    assert dict(entry.data) == before_data
+    assert dict(entry.options) == before_options
 
 
-async def test_unloaded_entry_http_baseline_returns_500(
-        diagnostics_setup, hass, hass_client):
-    """Reproduce the real HA HTTP failure before modifying the handler.
-
-    Only synthetic values; no Spotify requests or production HA actions.
-    """
-    entry = _entry(loaded=False)
+@pytest.mark.parametrize("state", [
+    ConfigEntryState.NOT_LOADED,
+    ConfigEntryState.SETUP_RETRY,
+    ConfigEntryState.SETUP_ERROR,
+    ConfigEntryState.LOADED,
+])
+async def test_missing_coordinator_real_http_download_is_safe(
+        diagnostics_setup, hass, hass_client, state):
+    """Real HA HTTP download succeeds with the same safe compact structure."""
+    entry = _entry(loaded=False, state=state)
     entry.add_to_hass(hass)
-    assert entry.state == ConfigEntryState.NOT_LOADED
     assert not hasattr(entry, "runtime_data")
     client = await hass_client()
     response = await client.get(f"/api/diagnostics/config_entry/{entry.entry_id}")
-    assert response.status == HTTPStatus.INTERNAL_SERVER_ERROR
-    body = await response.text()
-    assert all(secret not in body for secret in PRIVATE_MARKERS)
+    assert response.status == HTTPStatus.OK
+    assert response.content_type == "application/json"
+    payload = await response.json()
+    assert set(payload) >= {
+        "home_assistant", "custom_components", "integration_manifest",
+        "setup_times", "data", "issues",
+    }
+    assert payload["issues"] == []
+    data = payload["data"]
+    assert data["api"] == {
+        "last_status": None, "last_error": None,
+        "retry_after": None, "request_count": None,
+    }
+    assert data["entry"] == {
+        "name": "**REDACTED**", "token": "**REDACTED**",
+        "email": "", "auth_implementation": None,
+    }
+    assert data["options"] == {"player_interval": 30, "device_interval": 120}
+    assert data["devices"] == []
+    assert data["playback"] == {
+        "is_playing": None, "device_type": None, "item_type": None,
+    }
+    assert data["player_error"] is None
+    assert data["device_error"] is None
+    assert data["player_forbidden"] is None
+    assert all(marker not in str(data) for marker in PRIVATE_MARKERS)
+
+
+async def test_missing_coordinator_real_http_requires_admin(
+        diagnostics_setup, hass, hass_client, hass_read_only_access_token):
+    """The safe fallback must not weaken Home Assistant's admin gate."""
+    entry = _entry(loaded=False)
+    entry.add_to_hass(hass)
+    client = await hass_client(hass_read_only_access_token)
+    response = await client.get(f"/api/diagnostics/config_entry/{entry.entry_id}")
+    assert response.status == HTTPStatus.UNAUTHORIZED
 
 
 async def test_real_websocket_diagnostics_handler_is_registered(
