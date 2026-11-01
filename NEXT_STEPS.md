@@ -49,3 +49,8 @@
 - [ ] Finalen PR-#16-Diff und beide CI-Läufe auf dem finalen Dokumentations-Head erneut prüfen. Merge ausschließlich nach eigener ausdrücklicher Freigabe.
 - [ ] HA-nahe Integrationstests für echte Schema-/Admin-Dispatcher und Config-Entry-Lifecycle getrennt planen; keine HA-Live-Eingriffe ohne Freigabe.
 - [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.
+
+- [x] PR #16 in `main` gemergt: `6aee502219fb593b11feb6c005d663526939b042` (2026-11-01). Frühere offene PR-#16-Aufgaben sind historisch; neuen `main`-Push-CI-Status bei Bedarf separat prüfen.
+- [x] Zusätzlichen vollständigen HA-Diagnosehüllen-Datenschutztest in Draft-[PR #17](https://github.com/fab242/spotify-flex/pull/17) auf eigenem Branch ergänzt; Code-Commit `704c2c8b6bc5e0110f02e76eda92b04183fbfb98`. Nur synthetische Daten, keine Produktivcodeänderung.
+- [ ] CI-Ergebnisse PR #17 nachprüfen: [HA-Matrix #41340932988](https://github.com/fab242/spotify-flex/actions/runs/41340932988) und [Bestands-CI #41340932963](https://github.com/fab242/spotify-flex/actions/runs/41340932963). Status zum Dokumentationszeitpunkt: Beide PR-CI-Läufe gestartet; Ergebnisse noch ausstehend.
+- [ ] PR #17 final lesend prüfen und Merge ausschließlich nach separater ausdrücklicher Freigabe.
