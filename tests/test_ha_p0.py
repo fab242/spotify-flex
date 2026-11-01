@@ -186,7 +186,6 @@ def test_invalid_uri_never_calls_spotify(ha_modules):
     assert api.actions == []
 
 
-@pytest.mark.xfail(strict=True, reason="Known restricted target is returned by resolve_device; production fix requires separate approval")
 def test_explicit_known_restricted_device_must_be_rejected(ha_modules):
     mod, playback, _ = ha_modules
     api = FakeAPI([device("restricted", restricted=True)])
@@ -196,7 +195,6 @@ def test_explicit_known_restricted_device_must_be_rejected(ha_modules):
         run(playback.resolve_device(c, "restricted"))
 
 
-@pytest.mark.xfail(strict=True, reason="Previously selected restricted target is returned by resolve_device; production fix requires separate approval")
 def test_selected_known_restricted_device_must_be_rejected(ha_modules):
     mod, playback, _ = ha_modules
     api = FakeAPI([device("restricted", restricted=True)])
@@ -205,6 +203,52 @@ def test_selected_known_restricted_device_must_be_rejected(ha_modules):
     c.select_device("restricted")
     with pytest.raises(SpotifyNoDevice):
         run(playback.resolve_device(c))
+
+
+
+def test_explicit_restricted_device_after_refresh_is_rejected(ha_modules):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("restricted", restricted=True), device("usable", active=True)])
+    c = coordinator(mod, api)
+    with pytest.raises(SpotifyNoDevice):
+        run(playback.play_uri(c, "spotify:track:TEST", device_id="restricted"))
+    assert api.device_calls == 1
+    assert api.actions == []
+
+
+def test_selected_restricted_device_after_refresh_is_rejected(ha_modules):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("restricted", restricted=True), device("usable", active=True)])
+    c = coordinator(mod, api)
+    c.select_device("restricted")
+    with pytest.raises(SpotifyNoDevice):
+        run(playback.resolve_device(c))
+    assert api.device_calls == 1
+
+
+def test_explicit_usable_device_is_preserved(ha_modules):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("usable"), device("other", active=True)])
+    c = coordinator(mod, api)
+    c.devices = api.device_list
+    assert run(playback.resolve_device(c, "usable")) == "usable"
+    assert api.device_calls == 0
+
+
+def test_auto_selection_skips_restricted_active_device(ha_modules):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("restricted", active=True, restricted=True), device("usable")])
+    c = coordinator(mod, api)
+    assert run(playback.resolve_device(c)) == "usable"
+    assert api.device_calls == 1
+
+
+def test_unknown_explicit_device_preserves_existing_fallback(ha_modules):
+    mod, playback, _ = ha_modules
+    api = FakeAPI([device("usable", active=True)])
+    c = coordinator(mod, api)
+    assert run(playback.resolve_device(c, "stale")) == "usable"
+    assert api.device_calls == 1
 
 
 def test_play_no_device_fallback_transfers_then_retries_once(ha_modules, monkeypatch):
