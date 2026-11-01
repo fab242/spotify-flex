@@ -37,5 +37,5 @@ Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren.
 
 - Isolierte Offline-Testbasis in `tests/test_ha_p0.py` ergänzt: Home-Assistant-Imports als Stubs, Spotify-Antworten ausschließlich simuliert; keine Tokens, keine realen API-Aufrufe und keine HA-Instanz.
 - Testfälle: OAuth-Scopes und Reauth-Kontobindung, Coordinator-401/403/429, Gerätewahl und Grace-Period, doppelte Namen, kein/restriktiertes Gerät, Playback und Queue, URI-Validierung.
-- Bestehende Kern- und Karten-Tests waren vor der Änderung auf `main` im Push-CI-Lauf #41281459769 erfolgreich. Neue P0-Tests und vollständige CI auf dem PR-Branch sind noch zu prüfen; keine erfolgreiche Ausführung vorweggenommen.
+- Bestehende Kern- und Karten-Tests waren vor der Änderung auf `main` im Push-CI-Lauf #41281459769 erfolgreich. Der PR-CI-Lauf #41281860384 war erfolgreich: Python 32 passed in 2.05s (21 bestehende + 11 neue P0-Tests), npm ci und JavaScript-Karten-Smoke-Test erfolgreich. Nach der Dokumentationsaktualisierung wird CI erneut ausgelöst und ist separat zu prüfen.
 - Offene Grenzen: Stub-Tests ersetzen keine echten HA-Lebenszyklus- oder Spotify-End-to-End-Tests. Beobachtete Risikostelle: Ein explizit ausgewähltes bekanntes, aber eingeschränktes Gerät wird in `resolve_device` nicht vorab verworfen; kein Produktivcode geändert.
