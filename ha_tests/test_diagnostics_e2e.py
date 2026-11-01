@@ -213,17 +213,29 @@ async def test_real_http_platform_issue_fields_are_not_auto_redacted(
 
 
 async def test_unloaded_entry_has_no_coordinator(hass):
-    """Expose the existing unloaded-entry limitation without altering code.
-
-    The real handler assumes successful integration setup has assigned
-    runtime_data. A not-loaded entry has no such coordinator, so the handler
-    cannot yet produce diagnostics. This must be assessed before a live test.
-    """
+    """Baseline: direct handler raises without runtime_data before the fix."""
     entry = _entry(loaded=False)
     entry.add_to_hass(hass)
     assert entry.state == ConfigEntryState.NOT_LOADED
     with pytest.raises((AttributeError, RuntimeError, TypeError)):
         await async_get_config_entry_diagnostics(hass, entry)
+
+
+async def test_unloaded_entry_http_baseline_returns_500(
+        diagnostics_setup, hass, hass_client):
+    """Reproduce the real HA HTTP failure before modifying the handler.
+
+    Only synthetic values; no Spotify requests or production HA actions.
+    """
+    entry = _entry(loaded=False)
+    entry.add_to_hass(hass)
+    assert entry.state == ConfigEntryState.NOT_LOADED
+    assert not hasattr(entry, "runtime_data")
+    client = await hass_client()
+    response = await client.get(f"/api/diagnostics/config_entry/{entry.entry_id}")
+    assert response.status == HTTPStatus.INTERNAL_SERVER_ERROR
+    body = await response.text()
+    assert all(secret not in body for secret in PRIVATE_MARKERS)
 
 
 async def test_real_websocket_diagnostics_handler_is_registered(
