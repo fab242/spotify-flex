@@ -28,6 +28,7 @@
 - [x] PR #11 lesend geprüft: Diff auf vier genehmigte Dateien begrenzt, mergefähig (`clean`); [PR-CI #41284762286](https://github.com/fab242/spotify-flex/actions/runs/41284762286) auf `afe44293020dabe7f25214fd869f20d939e2f22b` erfolgreich (42 Python-Tests bestanden, 0 XFAILs, JavaScript-Karten-Smoke-Test erfolgreich).
 - [ ] Nach dieser Dokumentationskorrektur den neuen PR-CI-Lauf prüfen; Merge nach `main` ausschließlich mit separater ausdrücklicher Freigabe. Offline-Stubs ersetzen keine echten HA-/Spotify-Live-Tests.
 - [x] P1-Offline-Vertragstests für Config Entries, Dienste, WebSocket, Kontentrennung und Diagnose-Datenschutz auf eigenem Entwicklungsbranch ergänzt; kein Merge.
-- [ ] P1-PR-CI und Tests prüfen, erkannte Fehler dokumentieren und Review durchführen; Merge ausschließlich nach gesonderter Freigabe.
+- [x] P1-PR #12: Fehler im Test-Stub `Vol.Range` nach erstem fehlgeschlagenem CI-Lauf behoben; [CI #41286209866](https://github.com/fab242/spotify-flex/actions/runs/41286209866) erfolgreich (67 Python-Tests, JavaScript-Karten-Smoke-Test).
+- [ ] Nach Dokumentationsaktualisierung abschließende PR-CI prüfen und PR #12 lesend reviewen; Merge ausschließlich nach gesonderter ausdrücklicher Freigabe.
 - [ ] HA-nahe Integrationstests für echte Schema-/Admin-Dispatcher und Config-Entry-Lifecycle getrennt planen; keine HA-Live-Eingriffe ohne Freigabe.
 - [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.
