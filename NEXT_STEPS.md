@@ -16,3 +16,11 @@
 - [x] CI-PR #8 geprüft und am 2026-11-01 in `main` gemergt (Merge-Commit `58151f24a05ca7def1193e991f40127b50915ea2`).
 - [x] Push-Lauf auf `main` geprüft (#41280645587; beide Jobs erfolgreich).
 - [ ] Bei Bedarf Home-Assistant-Integrationstests und Spotify-API-Tests in einer getrennt freigegebenen Aufgabe planen.
+
+## P0-Testpaket (Entwicklungsbranch)
+
+- [x] Isolierte HA-Import-Stubs und Spotify-API-Fakes für P0-Tests ergänzen (`tests/test_ha_p0.py`).
+- [x] Offline-P0-Testfälle für OAuth-Kontobindung, Geräte-/Player-Zustände und API-Fehler ergänzen.
+- [ ] PR-CI einschließlich bestehender Python- und JavaScript-Tests prüfen und etwaige Testfehler beheben.
+- [ ] P1: HA-Config-Entry-Lebenszyklus, Dienste, WebSocket und Diagnosen separat planen.
+- [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.
