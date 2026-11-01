@@ -1,0 +1,4 @@
+# HA 2026.10.4, Python >=3.14.2; isolated matrix environment.
+# Do not combine dependencies with the 2026.6 environment or Python 3.13 CI.
+homeassistant==2026.10.4
+pytest-homeassistant-custom-component==0.13.374
