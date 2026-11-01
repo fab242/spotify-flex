@@ -488,3 +488,18 @@ def test_diagnostics_entry_redaction_delegation_is_explicit(ha_contract):
     entry.data = {"token": "SYNTHETIC_TOKEN", "email": "nobody@example.invalid"}
     result = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
     assert result["entry"] == {"token": "**REDACTED**", "email": "**REDACTED**"}
+
+
+@pytest.mark.parametrize("order", [
+    ("services", "websocket", "diagnostics"),
+    ("diagnostics", "websocket", "services"),
+])
+def test_p1_modules_can_reimport_in_different_orders(ha_contract, monkeypatch, order):
+    """Check real module import code in both orders under the isolated HA doubles."""
+    with monkeypatch.context() as scoped:
+        for name in order:
+            scoped.delitem(sys.modules, f"sfcore.{name}", raising=False)
+        modules = [importlib.import_module(f"sfcore.{name}") for name in order]
+        assert [module.__name__ for module in modules] == [
+            f"sfcore.{name}" for name in order
+        ]
