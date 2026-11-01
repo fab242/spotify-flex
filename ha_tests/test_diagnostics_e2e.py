@@ -15,6 +15,7 @@ from unittest.mock import Mock
 import pytest
 
 from homeassistant.components.diagnostics import DOMAIN as DIAGNOSTICS_DOMAIN
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
@@ -39,6 +40,7 @@ def _entry(*, loaded: bool = True) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Synthetic account for isolated diagnostics",
+        state=ConfigEntryState.LOADED if loaded else ConfigEntryState.NOT_LOADED,
         data={
             "name": PRIVATE_MARKERS[0],
             "token": {
@@ -98,6 +100,7 @@ async def diagnostics_setup(hass):
 
 async def test_real_http_download_and_payload_privacy(diagnostics_setup, hass_client):
     entry = diagnostics_setup
+    assert entry.state == ConfigEntryState.LOADED
     original_data = deepcopy(dict(entry.data))
     original_devices = deepcopy(entry.runtime_data.devices)
     client = await hass_client()
@@ -218,5 +221,22 @@ async def test_unloaded_entry_has_no_coordinator(hass):
     """
     entry = _entry(loaded=False)
     entry.add_to_hass(hass)
+    assert entry.state == ConfigEntryState.NOT_LOADED
     with pytest.raises((AttributeError, RuntimeError, TypeError)):
         await async_get_config_entry_diagnostics(hass, entry)
+
+
+async def test_real_websocket_diagnostics_handler_is_registered(
+        diagnostics_setup, hass, hass_ws_client):
+    """Real HA WebSocket dispatcher advertises config-entry diagnostics only."""
+    client = await hass_ws_client(hass)
+    await client.send_json({
+        "id": 1, "type": "diagnostics/get", "domain": DOMAIN,
+    })
+    message = await client.receive_json()
+    assert message["id"] == 1
+    assert message["success"] is True
+    assert message["result"]["domain"] == DOMAIN
+    assert message["result"]["handlers"] == {
+        "config_entry": True, "device": False,
+    }
