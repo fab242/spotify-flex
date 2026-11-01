@@ -15,6 +15,50 @@ import pytest
 from sfcore.api import SpotifyError
 
 
+# Exact async_redact_data function from home-assistant/core 2026.6.0
+# homeassistant/components/diagnostics/util.py (Apache-2.0 license).
+# Upstream file Git blob: 5dd6085e2df0bacf55bf8c19676f0b8737f03f72
+# Embedded as a fixed offline test snapshot: no network or HA installation.
+_HA_2026_6_REDACTOR_SOURCE = '''@callback
+def async_redact_data[_T](data: _T, to_redact: Iterable[Any]) -> _T:
+    """Redact sensitive data in a dict."""
+    if not isinstance(data, (Mapping, list)):
+        return data
+
+    if isinstance(data, list):
+        return cast(_T, [async_redact_data(val, to_redact) for val in data])
+
+    redacted = {**data}
+
+    for key, value in redacted.items():
+        if value is None:
+            continue
+        if isinstance(value, str) and not value:
+            continue
+        if key in to_redact:
+            redacted[key] = REDACTED
+        elif isinstance(value, Mapping):
+            redacted[key] = async_redact_data(value, to_redact)
+        elif isinstance(value, list):
+            redacted[key] = [async_redact_data(item, to_redact) for item in value]
+
+    return cast(_T, redacted)
+'''
+
+
+def _ha_2026_6_redactor():
+    """Execute the original HA implementation with minimal stdlib boundaries."""
+    from collections.abc import Iterable, Mapping
+    from typing import Any, cast
+
+    scope = {
+        "Iterable": Iterable, "Mapping": Mapping, "Any": Any, "cast": cast,
+        "callback": lambda func: func, "REDACTED": "**REDACTED**",
+    }
+    exec(_HA_2026_6_REDACTOR_SOURCE, scope)
+    return scope["async_redact_data"]
+
+
 # Confirm per-test import cleanup, including tests collected in a different order.
 _ISOLATED = ("homeassistant", "probatio", "sfcore.")
 _CHILDREN = ("helpers", "services", "websocket", "diagnostics", "__init__")
@@ -143,8 +187,7 @@ def ha_contract(monkeypatch):
     fake_module(monkeypatch, "homeassistant.components.http",
                 StaticPathConfig=lambda *a: a)
     fake_module(monkeypatch, "homeassistant.components.diagnostics",
-                async_redact_data=lambda data, keys: {
-                    k: ("**REDACTED**" if k in keys else v) for k, v in data.items()})
+                async_redact_data=_ha_2026_6_redactor())
     fake_module(monkeypatch, "homeassistant.config_entries",
                 ConfigEntry=type("ConfigEntry", (), {"__class_getitem__": classmethod(lambda cls, arg: cls)}),
                 ConfigEntryState=SimpleNamespace(LOADED="loaded"))
@@ -725,11 +768,10 @@ def test_diagnostics_entry_redaction_handles_empty_values_and_nested_token(ha_co
     original = deepcopy(entry.data)
     output = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
     assert entry.data == original
-    # The offline fixture uses a shallow HA redaction stand-in; actual HA may
-    # preserve None and empty strings. Both carry no sensitive value.
+    # Actual HA 2026.6.0 preserves empty strings and None; neither is secret.
     assert output["entry"] == {
         "name": "**REDACTED**", "token": "**REDACTED**",
-        "email": "**REDACTED**", "auth_implementation": "**REDACTED**",
+        "email": "", "auth_implementation": None,
     }
     assert "SYNTHETIC_ACCOUNT_NAME" not in str(output)
     assert "SYNTHETIC_TOKEN" not in str(output)
@@ -756,3 +798,52 @@ def test_diagnostics_numeric_bounds_reject_invalid_metadata(
         "retry_after": None, "request_count": None,
     }
     assert "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY" not in str(result)
+
+
+def test_ha_2026_6_redactor_recurses_and_preserves_input_data():
+    """Use the original HA implementation, not a hand-written redaction mock."""
+    redact = _ha_2026_6_redactor()
+    original = {
+        "token": {"access_token": "SYNTHETIC_SECRET"},
+        "metadata": [
+            {"access_token": "SYNTHETIC_SECRET", "safe": "public"},
+            {"oauth": {"refresh_token": "SYNTHETIC_SECRET"}},
+        ],
+        "email": "", "auth_implementation": None,
+        "not_allowlisted": "SYNTHETIC_UNKNOWN_FIELD",
+    }
+    before = deepcopy(original)
+    result = redact(original, {"token", "access_token", "refresh_token",
+                               "email", "auth_implementation"})
+    assert result == {
+        "token": "**REDACTED**",
+        "metadata": [
+            {"access_token": "**REDACTED**", "safe": "public"},
+            {"oauth": {"refresh_token": "**REDACTED**"}},
+        ],
+        "email": "", "auth_implementation": None,
+        "not_allowlisted": "SYNTHETIC_UNKNOWN_FIELD",
+    }
+    assert original == before
+
+
+def test_ha_2026_6_redactor_used_by_diagnostic_contract(ha_contract):
+    """Known entry keys are scrubbed while unknown fields are excluded."""
+    assert ha_contract.diagnostics.async_redact_data.__code__.co_filename == "<string>"
+    entry = synthetic_diagnostics_entry()
+    entry.data = {
+        "name": "SYNTHETIC_ACCOUNT_NAME",
+        "token": [{"refresh_token": "SYNTHETIC_SECRET"}],
+        "private_future_data": {"oauth": [{"access_token": "SYNTHETIC_SECRET"}]},
+        "email": "", "auth_implementation": None,
+    }
+    before = deepcopy(entry.data)
+    result = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert result["entry"] == {
+        "name": "**REDACTED**", "token": "**REDACTED**",
+        "email": "", "auth_implementation": None,
+    }
+    assert entry.data == before
+    assert "SYNTHETIC_SECRET" not in str(result)
+    assert "SYNTHETIC_ACCOUNT_NAME" not in str(result)
+    assert "private_future_data" not in str(result)
