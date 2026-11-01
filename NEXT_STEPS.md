@@ -1,8 +1,8 @@
 # Nächste Schritte – spotify-flex
 
-- [ ] Diesen Onboarding-PR prüfen und bei Zustimmung mergen.
+- [x] Onboarding-PR prüfen und mergen (PR #1).
 - [ ] Reale fachliche Ziele und Rahmenbedingungen in `PROJECT.md` ergänzen.
 - [ ] Bestätigten Arbeitsstand aus vorhandenen Issues, Tests und Dokumentation in `STATUS.md` ergänzen.
-- [ ] Eine kleine Änderung von ChatGPT/Codex über Branch/PR verifizieren.
-- [x] Eine kleine Änderung von Claude/Claude Code über Branch/PR verifizieren.
+- [x] Kleine Änderung von ChatGPT/Codex über Branch/PR (PR #2 gemergt).
+- [x] Eine kleine Änderung von Claude/Claude Code über Branch/PR verifizieren (PR #4 gemergt).
 - [ ] Nach Merge die aktuellen GitHub-Inhalte in beiden KI-Systemen erneut lesen.
