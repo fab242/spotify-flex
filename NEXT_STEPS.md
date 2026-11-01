@@ -16,3 +16,14 @@
 - [x] CI-PR #8 geprüft und am 2026-11-01 in `main` gemergt (Merge-Commit `58151f24a05ca7def1193e991f40127b50915ea2`).
 - [x] Push-Lauf auf `main` geprüft (#41280645587; beide Jobs erfolgreich).
 - [ ] Bei Bedarf Home-Assistant-Integrationstests und Spotify-API-Tests in einer getrennt freigegebenen Aufgabe planen.
+
+## P0-Testpaket (Entwicklungsbranch)
+
+- [x] Isolierte HA-Import-Stubs und Spotify-API-Fakes für P0-Tests ergänzen (`tests/test_ha_p0.py`).
+- [x] Offline-P0-Testfälle für OAuth-Kontobindung, Geräte-/Player-Zustände und API-Fehler ergänzen.
+- [x] PR-CI #41281860384 und abschließenden PR-CI-Lauf #41281912338 geprüft: jeweils 32 Python-Tests und JavaScript-Karten-Smoke-Test erfolgreich.
+- [x] Offline-P0-Randfalltests für eingeschränkte bekannte Geräte (2 `strict xfail`) und Play/Transfer-Fallback (3 Testfälle) ergänzt.
+- [x] CI nach der P0-Nachbesserung geprüft: [PR-Lauf #41282246964](https://github.com/fab242/spotify-flex/actions/runs/41282246964) auf `d1bf79ce4570521527d3f44bb08d6c8cb74f92fa` erfolgreich (35 Python-Tests bestanden, 2 erwartete `strict xfail`, JavaScript-Karten-Smoke-Test erfolgreich).
+- [ ] Produktivcode-Fix für eingeschränkte bekannte Zielgeräte nur nach gesonderter Planung und Freigabe prüfen.
+- [ ] P1: HA-Config-Entry-Lebenszyklus, Dienste, WebSocket und Diagnosen separat planen.
+- [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.

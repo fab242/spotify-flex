@@ -32,3 +32,12 @@
 
 ## Arbeitsweise
 Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren. Diese Datei ist keine automatisch erzeugte Live-Statusanzeige.
+
+## P0-Integrationstests (Entwicklungsbranch, nicht in `main`)
+
+- Isolierte Offline-Testbasis in `tests/test_ha_p0.py` ergänzt: Home-Assistant-Imports als Stubs, Spotify-Antworten ausschließlich simuliert; keine Tokens, keine realen API-Aufrufe und keine HA-Instanz.
+- Testfälle: OAuth-Scopes und Reauth-Kontobindung, Coordinator-401/403/429, Gerätewahl und Grace-Period, doppelte Namen, kein/restriktiertes Gerät, Playback und Queue, URI-Validierung.
+- Bestehende Kern- und Karten-Tests waren vor der Änderung auf `main` im Push-CI-Lauf #41281459769 erfolgreich. Der PR-CI-Lauf #41281860384 war erfolgreich: Python 32 passed in 2.05s (21 bestehende + 11 neue P0-Tests), npm ci und JavaScript-Karten-Smoke-Test erfolgreich. Der abschließende PR-CI-Lauf #41281912338 auf Commit `c17b7c7` war ebenfalls erfolgreich (32 Python-Tests, JavaScript-Smoke-Test). Nach der zusätzlichen P0-Randfallabdeckung war der [PR-CI-Lauf #41282246964](https://github.com/fab242/spotify-flex/actions/runs/41282246964) auf Commit `d1bf79ce4570521527d3f44bb08d6c8cb74f92fa` erfolgreich: 35 Python-Tests bestanden, 2 erwartete XFAILs (`strict xfail`), JavaScript-Karten-Smoke-Test erfolgreich.
+- Offene Grenzen: Stub-Tests ersetzen keine echten HA-Lebenszyklus- oder Spotify-End-to-End-Tests. Beobachtete Risikostelle: Ein explizit ausgewähltes bekanntes, aber eingeschränktes Gerät wird in `resolve_device` nicht vorab verworfen; kein Produktivcode geändert.
+
+- Nachbesserung zu PR #10: Zwei bekannte Varianten eingeschränkter Zielgeräte werden als `strict xfail` dokumentiert, weil `resolve_device` diese aktuell akzeptiert; kein Produktivcode-Fix genehmigt. Drei zusätzliche Offline-Tests prüfen Play/Transfer-Fallback, fehlgeschlagenen Transfer und fehlgeschlagenen zweiten Play-Aufruf. Der abschließende CI-Lauf #41282246964 bestätigt 35 bestandene Python-Tests und 2 erwartete XFAILs; der JavaScript-Karten-Smoke-Test war erfolgreich. Die bekannten Fehler bleiben offen.
