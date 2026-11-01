@@ -24,11 +24,14 @@
 - [x] PR-CI #41281860384 und abschließenden PR-CI-Lauf #41281912338 geprüft: jeweils 32 Python-Tests und JavaScript-Karten-Smoke-Test erfolgreich.
 - [x] Offline-P0-Randfalltests für eingeschränkte bekannte Geräte (2 `strict xfail`) und Play/Transfer-Fallback (3 Testfälle) ergänzt.
 - [x] CI nach der P0-Nachbesserung geprüft: [PR-Lauf #41282246964](https://github.com/fab242/spotify-flex/actions/runs/41282246964) auf `d1bf79ce4570521527d3f44bb08d6c8cb74f92fa` erfolgreich (35 Python-Tests bestanden, 2 erwartete `strict xfail`, JavaScript-Karten-Smoke-Test erfolgreich).
-- [x] Produktivcode-Fix für eingeschränkte bekannte Zielgeräte separat geplant und auf Entwicklungsbranch umgesetzt; kein Merge.
+- [x] Produktivcode-Fix für eingeschränkte bekannte Zielgeräte separat geplant, auf Entwicklungsbranch umgesetzt und über PR #11 nach `main` gemergt.
 - [x] PR #11 lesend geprüft: Diff auf vier genehmigte Dateien begrenzt, mergefähig (`clean`); [PR-CI #41284762286](https://github.com/fab242/spotify-flex/actions/runs/41284762286) auf `afe44293020dabe7f25214fd869f20d939e2f22b` erfolgreich (42 Python-Tests bestanden, 0 XFAILs, JavaScript-Karten-Smoke-Test erfolgreich).
-- [ ] Nach dieser Dokumentationskorrektur den neuen PR-CI-Lauf prüfen; Merge nach `main` ausschließlich mit separater ausdrücklicher Freigabe. Offline-Stubs ersetzen keine echten HA-/Spotify-Live-Tests.
+- [x] PR #11 mit separater ausdrücklicher Freigabe gemergt: Merge-Commit `c80ff695874a04de74d27c025a384cf3abbdec75`; [Push-CI #41285851474](https://github.com/fab242/spotify-flex/actions/runs/41285851474) erfolgreich (42 Python-Tests, Karten-Smoke-Test). Keine Live-HA-/Spotify-Tests.
 - [x] P1-Offline-Vertragstests für Config Entries, Dienste, WebSocket, Kontentrennung und Diagnose-Datenschutz auf eigenem Entwicklungsbranch ergänzt; kein Merge.
 - [x] P1-PR #12: Fehler im Test-Stub `Vol.Range` nach erstem fehlgeschlagenem CI-Lauf behoben; [CI #41286209866](https://github.com/fab242/spotify-flex/actions/runs/41286209866) erfolgreich (67 Python-Tests, JavaScript-Karten-Smoke-Test).
-- [ ] Nach Dokumentationsaktualisierung abschließende PR-CI prüfen und PR #12 lesend reviewen; Merge ausschließlich nach gesonderter ausdrücklicher Freigabe.
+- [x] PR #12 lesend reviewed; [CI #41286271859](https://github.com/fab242/spotify-flex/actions/runs/41286271859) auf dem damaligen PR-Head erfolgreich (67 Python-Tests, Karten-Smoke-Test). Begrenzte Isolation/Admin-/Schema-/Diagnose-Abdeckung als Review-Befunde erfasst.
+- [x] P1-Nachbesserung auf PR-Branch: Fixture-Isolation, zwei Importreihenfolgen, deklarative Admin-/Schema-Verdrahtung sowie fünf synthetische Diagnose-Sicherheitsfälle ergänzt; [CI #41287145684](https://github.com/fab242/spotify-flex/actions/runs/41287145684) erfolgreich (75 bestanden, 5 erwartete `strict xfail`, Karten-Smoke-Test).
+- [ ] Nach Dokumentationscommits **finale** PR-CI und PR-Diff erneut prüfen; PR #12 darf ausschließlich nach separater ausdrücklicher Freigabe nach `main` gemergt werden.
+- [ ] Datenschutzbefund aus fünf `strict xfail` gesondert untersuchen und einen möglichen Fix für `diagnostics.py` neu planen/freigeben; keinen Produktivcode in PR #12 ändern.
 - [ ] HA-nahe Integrationstests für echte Schema-/Admin-Dispatcher und Config-Entry-Lifecycle getrennt planen; keine HA-Live-Eingriffe ohne Freigabe.
 - [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.
