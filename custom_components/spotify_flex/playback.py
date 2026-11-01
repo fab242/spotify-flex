@@ -15,12 +15,16 @@ NO_DEVICE_HINT = (
 
 async def resolve_device(coordinator: SpotifyFlexCoordinator, device_id: str | None = None) -> str:
     device = coordinator.target_device(device_id)
-    known = {d["id"] for d in coordinator.devices}
+    known = {d["id"]: d for d in coordinator.devices}
     if device and device in known:
+        if known[device]["is_restricted"]:
+            raise SpotifyNoDevice(NO_DEVICE_HINT)
         return device
     coordinator.devices = await coordinator.api.devices()
-    known = {d["id"] for d in coordinator.devices}
+    known = {d["id"]: d for d in coordinator.devices}
     if device and device in known:
+        if known[device]["is_restricted"]:
+            raise SpotifyNoDevice(NO_DEVICE_HINT)
         return device
     usable = [d for d in coordinator.devices if not d["is_restricted"]]
     pick = next((d["id"] for d in usable if d["is_active"]), None) or (usable[0]["id"] if usable else None)
