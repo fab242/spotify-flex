@@ -98,7 +98,7 @@ async def diagnostics_setup(hass):
 
 async def test_real_http_download_and_payload_privacy(diagnostics_setup, hass_client):
     entry = diagnostics_setup
-    original_data = deepcopy(entry.data)
+    original_data = deepcopy(dict(entry.data))
     original_devices = deepcopy(entry.runtime_data.devices)
     client = await hass_client()
     response = await client.get(f"/api/diagnostics/config_entry/{entry.entry_id}")
@@ -138,7 +138,7 @@ async def test_real_http_download_and_payload_privacy(diagnostics_setup, hass_cl
     }
     serialized_data = str(data)
     assert all(marker not in serialized_data for marker in PRIVATE_MARKERS)
-    assert entry.data == original_data
+    assert dict(entry.data) == original_data
     assert entry.runtime_data.devices == original_devices
     # The filename contains the config-entry identifier; it is *not* redacted.
     assert entry.entry_id in response.headers["Content-Disposition"]
@@ -189,6 +189,7 @@ async def test_real_http_platform_issue_fields_are_not_auto_redacted(
         issue_id="synthetic_issue",
         is_fixable=False,
         is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
         translation_key="synthetic_issue",
         translation_placeholders={"marker": "SYNTHETIC_ISSUE_WRAPPER_PRIVATE"},
         data={"identifier": "SYNTHETIC_ISSUE_WRAPPER_PRIVATE"},
