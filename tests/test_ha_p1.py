@@ -405,6 +405,7 @@ def test_diagnostics_redacts_credentials_and_excludes_device_ids(ha_contract):
     assert "private-device" not in str(result)
     assert all(secret not in str(result) for secret in
                ("secret-access", "secret-refresh", "secret@example.test", "secret-app"))
+    assert result["devices"][0]["name"] == "**REDACTED**"
     assert result["devices"][0]["type"] == "Speaker"
 
 
@@ -571,10 +572,166 @@ def test_diagnostics_non_sensitive_fields_and_missing_errors_stay_compatible(ha_
     assert data["player_forbidden"] is True
     assert data["options"] == {"player_interval": 30, "device_interval": 120}
     assert data["devices"] == [{
-        "name": "Living room", "type": "Speaker",
+        "name": "**REDACTED**", "type": "Speaker",
         "is_active": True, "is_restricted": False,
     }]
     assert data["playback"] == {
         "is_playing": True, "device_type": "Speaker", "item_type": "track",
     }
     assert "SYNTHETIC_FAKE_DEVICE_ID" not in str(data)
+
+
+@pytest.mark.parametrize("entry_data", [
+    {"name": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+     "token": {"access_token": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+               "refresh_token": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"}},
+    {"display_name": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+     "username": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+     "user_id": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+     "id": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+     "unique_id": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"},
+    {"unrecognized": {"name": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"},
+     "future_secret": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"},
+    {"email": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+     "auth_implementation": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"},
+    {"unrecognized_list": [{"token": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"}],
+     "token": ["SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"]},
+])
+def test_diagnostics_entry_names_and_unknown_fields_not_exported(ha_contract, entry_data):
+    entry = synthetic_diagnostics_entry()
+    entry.data = entry_data
+    original = deepcopy(entry_data)
+    output = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert entry.data == original
+    assert "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY" not in str(output)
+    assert set(output["entry"]) <= set(ha_contract.diagnostics.SAFE_ENTRY_KEYS)
+    assert all(value == "**REDACTED**" for value in output["entry"].values())
+
+
+@pytest.mark.parametrize("name", [
+    "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+    {"token": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"},
+    "",
+    None,
+])
+def test_diagnostics_device_names_are_never_exported(ha_contract, name):
+    entry = synthetic_diagnostics_entry()
+    entry.runtime_data.devices = [{
+        "id": "SYNTHETIC_DEVICE_ID", "name": name, "type": "Speaker",
+        "is_active": True, "is_restricted": False,
+    }]
+    original = deepcopy(entry.runtime_data.devices)
+    output = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert entry.runtime_data.devices == original
+    assert output["devices"][0] == {
+        "name": None if name is None else "**REDACTED**",
+        "type": "Speaker", "is_active": True, "is_restricted": False,
+    }
+    assert "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY" not in str(output)
+    assert "SYNTHETIC_DEVICE_ID" not in str(output)
+
+
+@pytest.mark.parametrize("bad_device_type,bad_item_type", [
+    ("SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY", "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"),
+    ({"key": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"},
+     ["SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"]),
+    (True, 3),
+])
+def test_diagnostics_rejects_unexpected_metadata_strings(
+        ha_contract, bad_device_type, bad_item_type):
+    entry = synthetic_diagnostics_entry()
+    entry.runtime_data.devices = [{
+        "id": "SYNTHETIC_DEVICE_ID",
+        "name": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+        "type": bad_device_type,
+        "is_active": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+        "is_restricted": ["SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"],
+    }]
+    entry.runtime_data.data = {
+        "playback": {"is_playing": "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+                     "device": {"type": bad_device_type}},
+        "item": {"type": bad_item_type},
+    }
+    entry.runtime_data.api.last_status = "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"
+    entry.runtime_data.api.retry_after = "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"
+    entry.runtime_data.api.request_count = "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"
+    entry.runtime_data.player_forbidden = "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"
+    before = deepcopy(entry.runtime_data.devices)
+    result = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert entry.runtime_data.devices == before
+    assert "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY" not in str(result)
+    assert result["api"] == {
+        "last_status": None, "last_error": None, "retry_after": None,
+        "request_count": None,
+    }
+    assert result["player_forbidden"] is None
+    assert result["devices"][0] == {
+        "name": "**REDACTED**", "type": "Unknown",
+        "is_active": None, "is_restricted": None,
+    }
+    assert result["playback"] == {
+        "is_playing": None, "device_type": "Unknown", "item_type": "unknown",
+    }
+
+
+@pytest.mark.parametrize("device_type,item_type", [
+    ("Computer", "track"),
+    ("speaker", "episode"),
+    ("Smartwatch", "ad"),
+    ("Unknown", "audiobook"),
+    ("AudioDongle", "playlist"),
+])
+def test_diagnostics_preserves_known_metadata_types(ha_contract, device_type, item_type):
+    entry = synthetic_diagnostics_entry()
+    entry.runtime_data.devices = [{
+        "name": "Private music room", "type": device_type,
+        "is_active": False, "is_restricted": True,
+    }]
+    entry.runtime_data.data = {
+        "playback": {"is_playing": False, "device": {"type": device_type}},
+        "item": {"type": item_type},
+    }
+    output = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert output["devices"][0] == {
+        "name": "**REDACTED**", "type": device_type,
+        "is_active": False, "is_restricted": True,
+    }
+    assert output["playback"] == {
+        "is_playing": False, "device_type": device_type, "item_type": item_type,
+    }
+    assert "Private music room" not in str(output)
+
+
+@pytest.mark.parametrize("value", [
+    float("inf"), float("-inf"), float("nan"),
+    True, "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+])
+def test_diagnostics_retry_after_rejects_non_finite_or_untrusted_values(ha_contract, value):
+    entry = synthetic_diagnostics_entry()
+    entry.runtime_data.api.retry_after = value
+    data = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert data["api"]["retry_after"] is None
+    assert "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY" not in str(data)
+
+
+def test_diagnostics_entry_redaction_handles_empty_values_and_nested_token(ha_contract):
+    entry = synthetic_diagnostics_entry()
+    entry.data = {
+        "name": "SYNTHETIC_ACCOUNT_NAME",
+        "token": {"access_token": "SYNTHETIC_TOKEN", "refresh_token": "SYNTHETIC_TOKEN"},
+        "future_data": {"oauth": [{"refresh_token": "SYNTHETIC_TOKEN"}]},
+        "auth_implementation": None, "email": "",
+    }
+    original = deepcopy(entry.data)
+    output = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert entry.data == original
+    assert output["entry"] == {
+        "name": "**REDACTED**", "token": "**REDACTED**",
+        "email": "**REDACTED**", "auth_implementation": "**REDACTED**",
+    } or output["entry"] == {
+        "name": "**REDACTED**", "token": "**REDACTED**",
+        "email": "", "auth_implementation": None,
+    }
+    assert "SYNTHETIC_ACCOUNT_NAME" not in str(output)
+    assert "SYNTHETIC_TOKEN" not in str(output)
+    assert "future_data" not in str(output)
