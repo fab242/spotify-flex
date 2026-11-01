@@ -84,7 +84,19 @@ data:
 
 ## Entwicklung
 
+Die Tests laufen lokal und über GitHub Actions CI. Der Workflow `.github/workflows/ci.yml`
+führt bei Pull Requests gegen `main`, Pushes auf `main` und manuellem Start
+zwei unabhängige Jobs aus (Python 3.13 und Node.js 22). CI benötigt keine
+Spotify-Zugangsdaten und verändert kein laufendes Home Assistant.
+
 ```bash
-pip install -r requirements-test.txt && pytest -q
-npm install && npm test
+python -m pip install -r requirements-test.txt
+python -m pytest -q tests
+npm ci --ignore-scripts
+npm test
 ```
+
+`package-lock.json` ist mit npm erzeugt und wird versioniert; `npm ci` verwendet
+die festgelegten Paketversionen. Die Tests prüfen Kernlogik und einen
+Dashboard-Karten-Smoke-Test, jedoch weder ein laufendes Home Assistant noch
+die echte Spotify-API.
