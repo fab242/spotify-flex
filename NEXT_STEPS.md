@@ -49,3 +49,9 @@
 - [ ] Finalen PR-#16-Diff und beide CI-Läufe auf dem finalen Dokumentations-Head erneut prüfen. Merge ausschließlich nach eigener ausdrücklicher Freigabe.
 - [ ] HA-nahe Integrationstests für echte Schema-/Admin-Dispatcher und Config-Entry-Lifecycle getrennt planen; keine HA-Live-Eingriffe ohne Freigabe.
 - [ ] Echte HA-/Spotify-End-to-End-Tests ausschließlich mit separater Freigabe und isoliertem Testkonto durchführen.
+
+- [x] PR #16 in `main` gemergt: `6aee502219fb593b11feb6c005d663526939b042` (2026-11-01). Frühere offene PR-#16-Aufgaben sind historisch; neuen `main`-Push-CI-Status bei Bedarf separat prüfen.
+- [x] Zusätzlichen vollständigen HA-Diagnosehüllen-Datenschutztest in Draft-[PR #17](https://github.com/fab242/spotify-flex/pull/17) auf eigenem Branch ergänzt; Code-Commit `704c2c8b6bc5e0110f02e76eda92b04183fbfb98`. Nur synthetische Daten, keine Produktivcodeänderung.
+- [x] Finale CI für PR #17 auf Head `ec1a210b0731a8e8ecc24014c6fa45d6acd66ffd` geprüft: [HA-Matrix #41340989736](https://github.com/fab242/spotify-flex/actions/runs/41340989736) erfolgreich für HA 2026.6.0 und 2026.10.4; [Bestands-CI #41340989464](https://github.com/fab242/spotify-flex/actions/runs/41340989464) erfolgreich (Python und JavaScript). Frühere Läufe #41340932988 und #41340932963 sind historische Zwischenstände.
+- [x] PR #17 lesend reviewed: nur `ha_tests/test_diagnostics_e2e.py`, `STATUS.md`, `NEXT_STEPS.md` geändert, Branch gegenüber `main` nicht zurück, bei Prüfung `mergeable: true`; bekannte HA-eigene Issue-Datenschutzgrenze bleibt bestehen.
+- [ ] Nach abschließender Dokumentationsänderung CI und Mergefähigkeit auf dem neuesten Head erneut prüfen. PR #17 bleibt Draft; Merge ausschließlich nach gesonderter ausdrücklicher Freigabe.

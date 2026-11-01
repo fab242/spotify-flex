@@ -215,6 +215,67 @@ async def test_real_http_platform_issue_fields_are_not_auto_redacted(
     assert issue["data"]["identifier"] == "SYNTHETIC_ISSUE_WRAPPER_PRIVATE"
 
 
+
+@pytest.mark.parametrize("loaded", [True, False], ids=["loaded", "not_loaded"])
+async def test_full_diagnostics_envelope_privacy_boundaries(
+        diagnostics_setup, hass, hass_client, hass_read_only_access_token, loaded):
+    """Keep HA-owned envelope exposure distinct from Spotify Flex redaction."""
+    entry = diagnostics_setup if loaded else _entry(loaded=False)
+    if not loaded:
+        entry.add_to_hass(hass)
+    before_data = deepcopy(dict(entry.data))
+    before_options = dict(entry.options)
+    marker = "SYNTHETIC_ISSUE_ENVELOPE_PRIVATE"
+    issue = ir.async_get(hass)
+    issue.async_get_or_create(
+        domain=DOMAIN,
+        issue_id="envelope_privacy_boundary",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="envelope_privacy_boundary",
+        translation_placeholders={"private_marker": marker},
+        data={"private_marker": marker},
+    )
+    client = await hass_client()
+    response = await client.get(f"/api/diagnostics/config_entry/{entry.entry_id}")
+    assert response.status == HTTPStatus.OK
+    assert response.content_type == "application/json"
+    assert entry.entry_id in response.headers["Content-Disposition"]
+    payload = await response.json()
+    assert set(payload) >= {
+        "home_assistant", "custom_components", "integration_manifest",
+        "setup_times", "data", "issues",
+    }
+    for section in ("home_assistant", "custom_components",
+                    "integration_manifest", "setup_times"):
+        assert isinstance(payload[section], dict), section
+    assert isinstance(payload["issues"], list)
+    assert marker not in str(payload["data"])
+    assert all(secret not in str(payload["data"]) for secret in PRIVATE_MARKERS)
+    assert payload["data"]["entry"]["name"] == "**REDACTED**"
+    assert payload["data"]["entry"]["token"] == "**REDACTED**"
+    assert payload["data"]["options"] == {
+        "player_interval": 30, "device_interval": 120,
+    }
+    if not loaded:
+        assert payload["data"]["devices"] == []
+        assert payload["data"]["api"]["last_error"] is None
+    matching = [item for item in payload["issues"]
+                if item["issue_id"] == "envelope_privacy_boundary"]
+    assert len(matching) == 1
+    assert matching[0]["data"]["private_marker"] == marker
+    assert matching[0]["translation_placeholders"]["private_marker"] == marker
+    assert dict(entry.data) == before_data
+    assert dict(entry.options) == before_options
+
+    nonadmin = await hass_client(hass_read_only_access_token)
+    denied = await nonadmin.get(
+        f"/api/diagnostics/config_entry/{entry.entry_id}"
+    )
+    assert denied.status == HTTPStatus.UNAUTHORIZED
+
+
 @pytest.mark.parametrize("state", [
     ConfigEntryState.NOT_LOADED,
     ConfigEntryState.SETUP_RETRY,
