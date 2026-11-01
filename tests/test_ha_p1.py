@@ -14,6 +14,29 @@ import pytest
 from sfcore.api import SpotifyError
 
 
+# Confirm per-test import cleanup, including tests collected in a different order.
+_ISOLATED = ("homeassistant", "probatio", "sfcore.")
+_CHILDREN = ("helpers", "services", "websocket", "diagnostics", "__init__")
+_ABSENT = object()
+
+
+@pytest.fixture(autouse=True)
+def assert_offline_imports_restored():
+    before = {key: value for key, value in sys.modules.items()
+              if key == "homeassistant" or key.startswith(("homeassistant.", "sfcore."))
+              or key == "probatio"}
+    package = sys.modules["sfcore"]
+    before_attrs = {name: vars(package).get(name, _ABSENT) for name in _CHILDREN}
+    yield
+    after = {key: value for key, value in sys.modules.items()
+             if key == "homeassistant" or key.startswith(("homeassistant.", "sfcore."))
+             or key == "probatio"}
+    assert before == after, "Offline HA imports leaked between P1 test cases"
+    assert {name: vars(package).get(name, _ABSENT) for name in _CHILDREN} == before_attrs, (
+        "sfcore package attributes leaked between P1 test cases"
+    )
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -52,22 +75,29 @@ def ha_contract(monkeypatch):
         SENSOR = "sensor"
         BUTTON = "button"
 
+    class SchemaKey(str):
+        def __new__(cls, key, required=False):
+            result = str.__new__(cls, key)
+            result.required = required
+            return result
+
     class Vol:
         @staticmethod
         def Optional(key, **kwargs):
-            return key
+            return SchemaKey(key)
 
         @staticmethod
         def Required(key):
-            return key
+            return SchemaKey(key, required=True)
 
         @staticmethod
         def All(*args):
-            return args[0]
+            # Preserve declared validators, do not impersonate HA runtime validation.
+            return args
 
         @staticmethod
         def Any(*args):
-            return args[0]
+            return args
 
         @staticmethod
         def In(values):
@@ -79,11 +109,11 @@ def ha_contract(monkeypatch):
 
         @staticmethod
         def Range(*args, **kwargs):
-            return lambda x: x
+            return ("range", args, kwargs)
 
         @staticmethod
         def Length(**kwargs):
-            return lambda x: x
+            return ("length", kwargs)
 
         @staticmethod
         def Schema(schema):
@@ -92,10 +122,22 @@ def ha_contract(monkeypatch):
     fake_module(monkeypatch, "homeassistant", __path__=[])
     fake_module(monkeypatch, "homeassistant.components", __path__=[])
     ws_handlers = []
+    admin_services = []
+
+    def declare_ws_schema(schema):
+        def decorate(handler):
+            handler._p1_declared_schema = schema
+            return handler
+        return decorate
+
+    def mark_admin(handler):
+        handler._p1_declared_admin = True  # Declaration only; HA enforces permissions.
+        return handler
+
     fake_module(monkeypatch, "homeassistant.components.websocket_api",
-                websocket_command=lambda schema: lambda f: f,
+                websocket_command=declare_ws_schema,
                 async_response=lambda f: f,
-                require_admin=lambda f: f,
+                require_admin=mark_admin,
                 async_register_command=lambda hass, f: ws_handlers.append(f))
     fake_module(monkeypatch, "homeassistant.components.http",
                 StaticPathConfig=lambda *a: a)
@@ -119,7 +161,8 @@ def ha_contract(monkeypatch):
                 ensure_list=lambda x: x if isinstance(x, list) else [x],
                 string=str, boolean=bool, config_entry_only_config_schema=lambda domain: domain)
     fake_module(monkeypatch, "homeassistant.helpers.service",
-                async_register_admin_service=lambda *args, **kwargs: None)
+                async_register_admin_service=lambda *args, **kwargs:
+                    admin_services.append((args, kwargs)))
     fake_module(monkeypatch, "homeassistant.helpers.entity_registry",
                 async_get=lambda hass: SimpleNamespace(async_get_entity_id=lambda *a: "media_player.test"))
     oauth = fake_module(monkeypatch, "homeassistant.helpers.config_entry_oauth2_flow",
@@ -134,8 +177,11 @@ def ha_contract(monkeypatch):
                 SpotifyFlexCoordinator=Mock())
     fake_module(monkeypatch, "sfcore.browse", browse=AsyncMock(return_value={"items": []}))
     fake_module(monkeypatch, "sfcore.playback", play_uri=AsyncMock(return_value="device-a"))
-    for name in ("helpers", "services", "websocket", "diagnostics", "__init__"):
+    package = sys.modules["sfcore"]
+    original_attrs = {name: vars(package).get(name, _ABSENT) for name in _CHILDREN}
+    for name in _CHILDREN:
         monkeypatch.delitem(sys.modules, f"sfcore.{name}", raising=False)
+        vars(package).pop(name, None)
     helpers = importlib.import_module("sfcore.helpers")
     services = importlib.import_module("sfcore.services")
     websocket = importlib.import_module("sfcore.websocket")
@@ -143,13 +189,17 @@ def ha_contract(monkeypatch):
     integration = importlib.import_module("sfcore.__init__")
     yield SimpleNamespace(helpers=helpers, services=services, websocket=websocket,
                           diagnostics=diagnostics, integration=integration,
-                          ws_handlers=ws_handlers, oauth=oauth,
+                          ws_handlers=ws_handlers, admin_services=admin_services, oauth=oauth,
                           HomeAssistantError=HomeAssistantError,
                           ServiceValidationError=ServiceValidationError,
                           ConfigEntryAuthFailed=ConfigEntryAuthFailed,
                           ConfigEntryNotReady=ConfigEntryNotReady)
-    for name in ("helpers", "services", "websocket", "diagnostics", "__init__"):
+    for name in _CHILDREN:
         sys.modules.pop(f"sfcore.{name}", None)
+        if original_attrs[name] is _ABSENT:
+            vars(package).pop(name, None)
+        else:
+            vars(package)[name] = original_attrs[name]
 
 
 def fake_entry(entry_id="a", state="loaded"):
@@ -355,3 +405,86 @@ def test_diagnostics_redacts_credentials_and_excludes_device_ids(ha_contract):
     assert all(secret not in str(result) for secret in
                ("secret-access", "secret-refresh", "secret@example.test", "secret-app"))
     assert result["devices"][0]["type"] == "Speaker"
+
+
+def test_p1_core_import_is_unchanged(ha_contract):
+    assert sys.modules["sfcore.api"].SpotifyError is SpotifyError
+    assert ha_contract.services.SpotifyError is SpotifyError
+
+
+def test_websocket_declares_admin_and_required_fields(ha_contract):
+    ws = ha_contract.websocket
+    schema = ws.ws_request._p1_declared_schema
+    assert ws.ws_request._p1_declared_admin is True
+    assert {"type", "method", "path"} <= {
+        str(key) for key in schema if getattr(key, "required", False)
+    }
+    assert schema["method"] == ["GET", "POST", "PUT", "DELETE"]
+    assert not getattr(ws.ws_browse, "_p1_declared_admin", False)
+
+
+def test_websocket_declares_input_bounds_but_stub_does_not_enforce_them(ha_contract):
+    ws = ha_contract.websocket
+    browse_schema = ws.ws_browse._p1_declared_schema
+    search_schema = ws.ws_search._p1_declared_schema
+    assert browse_schema["offset"] == (int, ("range", (), {"min": 0}))
+    assert "query" in {str(key) for key in search_schema if getattr(key, "required", False)}
+    assert search_schema["query"] == (str, ("length", {"min": 1, "max": 200}))
+
+
+def test_admin_service_registration_declared(ha_contract):
+    hass = SimpleNamespace(services=SimpleNamespace(async_register=Mock()))
+    ha_contract.services.async_register_services(hass)
+    assert len(ha_contract.admin_services) == 1
+    args, kwargs = ha_contract.admin_services[0]
+    assert args[1:3] == ("spotify_flex", "api_request")
+    assert {"method", "path"} <= {
+        str(key) for key in kwargs["schema"] if getattr(key, "required", False)
+    }
+    assert kwargs["schema"]["method"] == ["GET", "POST", "PUT", "DELETE"]
+    assert hass.services.async_register.call_count == 14
+
+
+def test_service_declares_limit_bounds_without_claiming_real_validation(ha_contract):
+    definitions = {name: schema for name, _, schema, _ in ha_contract.services.SERVICES}
+    assert definitions["search"]["limit"] == (int, ("range", (1, 10), {}))
+    assert definitions["browse"]["offset"] == (int, ("range", (), {"min": 0}))
+
+
+def synthetic_diagnostics_entry():
+    entry = fake_entry()
+    entry.runtime_data = SimpleNamespace(
+        data={"playback": {"device": {}}, "item": {}},
+        api=SimpleNamespace(last_status=200, last_error=None, retry_after=0, request_count=0),
+        player_error=None, player_forbidden=False, device_error=None, devices=[])
+    return entry
+
+
+@pytest.mark.parametrize("location", [
+    "options", "nested_options", "api_error", "player_error", "device_error"
+])
+@pytest.mark.xfail(strict=True, reason=(
+    "Known diagnostic data-minimization gap: production forwards these fields "
+    "without redaction. Product code needs separate approval."
+))
+def test_diagnostics_synthetic_secret_must_not_be_exported(ha_contract, location):
+    """Known security contract gap. No real credentials are used or stored."""
+    entry = synthetic_diagnostics_entry()
+    sentinel = "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"
+    if location == "options":
+        entry.options = {"access_token": sentinel}
+    elif location == "nested_options":
+        entry.options = {"oauth": {"refresh_token": sentinel}}
+    elif location == "api_error":
+        entry.runtime_data.api.last_error = "failure: " + sentinel
+    else:
+        setattr(entry.runtime_data, location, "failure: " + sentinel)
+    data = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert sentinel not in str(data)
+
+
+def test_diagnostics_entry_redaction_delegation_is_explicit(ha_contract):
+    entry = synthetic_diagnostics_entry()
+    entry.data = {"token": "SYNTHETIC_TOKEN", "email": "nobody@example.invalid"}
+    result = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert result["entry"] == {"token": "**REDACTED**", "email": "**REDACTED**"}
