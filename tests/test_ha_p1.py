@@ -725,13 +725,34 @@ def test_diagnostics_entry_redaction_handles_empty_values_and_nested_token(ha_co
     original = deepcopy(entry.data)
     output = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
     assert entry.data == original
+    # The offline fixture uses a shallow HA redaction stand-in; actual HA may
+    # preserve None and empty strings. Both carry no sensitive value.
     assert output["entry"] == {
         "name": "**REDACTED**", "token": "**REDACTED**",
         "email": "**REDACTED**", "auth_implementation": "**REDACTED**",
-    } or output["entry"] == {
-        "name": "**REDACTED**", "token": "**REDACTED**",
-        "email": "", "auth_implementation": None,
     }
     assert "SYNTHETIC_ACCOUNT_NAME" not in str(output)
     assert "SYNTHETIC_TOKEN" not in str(output)
     assert "future_data" not in str(output)
+
+
+@pytest.mark.parametrize("status, count, retry", [
+    (99, -1, -1),
+    (600, 10 ** 1000, 10 ** 1000),
+    (True, True, True),
+    ("SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+     "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY",
+     "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY"),
+])
+def test_diagnostics_numeric_bounds_reject_invalid_metadata(
+        ha_contract, status, count, retry):
+    entry = synthetic_diagnostics_entry()
+    entry.runtime_data.api.last_status = status
+    entry.runtime_data.api.request_count = count
+    entry.runtime_data.api.retry_after = retry
+    result = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert result["api"] == {
+        "last_status": None, "last_error": None,
+        "retry_after": None, "request_count": None,
+    }
+    assert "SYNTHETIC_FAKE_SECRET_FOR_TEST_ONLY" not in str(result)
