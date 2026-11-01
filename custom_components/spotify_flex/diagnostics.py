@@ -93,7 +93,23 @@ def _safe_device(device: dict) -> dict:
 
 
 async def async_get_config_entry_diagnostics(hass, entry) -> dict:
-    c = entry.runtime_data
+    c = getattr(entry, "runtime_data", None)
+    if c is None:
+        # Failed or not-yet-loaded entries have no coordinator. Keep the exact
+        # normal diagnostics schema, but do not invent player/API state or
+        # include untrusted config-entry errors, titles, or identifiers.
+        return {
+            "version": VERSION,
+            "entry": _safe_entry_data(entry.data),
+            "options": _safe_options(entry.options),
+            "api": {"last_status": None, "last_error": None,
+                    "retry_after": None, "request_count": None},
+            "player_error": None,
+            "player_forbidden": None,
+            "device_error": None,
+            "devices": [],
+            "playback": {"is_playing": None, "device_type": None, "item_type": None},
+        }
     pb = (c.data or {}).get("playback") or {}
     return {
         "version": VERSION,
