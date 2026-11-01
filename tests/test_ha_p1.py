@@ -1,0 +1,357 @@
+"""Offline P1 contract tests: HA lifecycle, services, websocket, diagnostics.
+
+These tests use fake HA boundaries; no Home Assistant instance, network or credentials.
+"""
+import asyncio
+import importlib
+import sys
+import types
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from sfcore.api import SpotifyError
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def fake_module(monkeypatch, name, **attrs):
+    m = types.ModuleType(name)
+    for key, value in attrs.items():
+        setattr(m, key, value)
+    monkeypatch.setitem(sys.modules, name, m)
+    return m
+
+
+@pytest.fixture
+def ha_contract(monkeypatch):
+    """Import real integration modules with isolated HA and Spotify boundaries."""
+    class HomeAssistantError(Exception):
+        pass
+
+    class ServiceValidationError(HomeAssistantError):
+        pass
+
+    class ConfigEntryAuthFailed(Exception):
+        pass
+
+    class ConfigEntryNotReady(Exception):
+        pass
+
+    class SupportsResponse:
+        NONE = "none"
+        OPTIONAL = "optional"
+        ONLY = "only"
+
+    class Platform:
+        MEDIA_PLAYER = "media_player"
+        SELECT = "select"
+        SENSOR = "sensor"
+        BUTTON = "button"
+
+    class Vol:
+        @staticmethod
+        def Optional(key, **kwargs):
+            return key
+
+        @staticmethod
+        def Required(key):
+            return key
+
+        @staticmethod
+        def All(*args):
+            return args[0]
+
+        @staticmethod
+        def Any(*args):
+            return args[0]
+
+        @staticmethod
+        def In(values):
+            return values
+
+        @staticmethod
+        def Coerce(t):
+            return t
+
+        @staticmethod
+        def Range(**kwargs):
+            return lambda x: x
+
+        @staticmethod
+        def Length(**kwargs):
+            return lambda x: x
+
+        @staticmethod
+        def Schema(schema):
+            return schema
+
+    fake_module(monkeypatch, "homeassistant", __path__=[])
+    fake_module(monkeypatch, "homeassistant.components", __path__=[])
+    ws_handlers = []
+    fake_module(monkeypatch, "homeassistant.components.websocket_api",
+                websocket_command=lambda schema: lambda f: f,
+                async_response=lambda f: f,
+                require_admin=lambda f: f,
+                async_register_command=lambda hass, f: ws_handlers.append(f))
+    fake_module(monkeypatch, "homeassistant.components.http",
+                StaticPathConfig=lambda *a: a)
+    fake_module(monkeypatch, "homeassistant.components.diagnostics",
+                async_redact_data=lambda data, keys: {
+                    k: ("**REDACTED**" if k in keys else v) for k, v in data.items()})
+    fake_module(monkeypatch, "homeassistant.config_entries",
+                ConfigEntry=type("ConfigEntry", (), {"__class_getitem__": classmethod(lambda cls, arg: cls)}),
+                ConfigEntryState=SimpleNamespace(LOADED="loaded"))
+    fake_module(monkeypatch, "homeassistant.const", Platform=Platform)
+    fake_module(monkeypatch, "homeassistant.core",
+                HomeAssistant=object, ServiceCall=object, SupportsResponse=SupportsResponse,
+                callback=lambda f: f)
+    fake_module(monkeypatch, "homeassistant.exceptions",
+                HomeAssistantError=HomeAssistantError,
+                ServiceValidationError=ServiceValidationError,
+                ConfigEntryAuthFailed=ConfigEntryAuthFailed,
+                ConfigEntryNotReady=ConfigEntryNotReady)
+    fake_module(monkeypatch, "homeassistant.helpers", __path__=[])
+    fake_module(monkeypatch, "homeassistant.helpers.config_validation",
+                ensure_list=lambda x: x if isinstance(x, list) else [x],
+                string=str, boolean=bool, config_entry_only_config_schema=lambda domain: domain)
+    fake_module(monkeypatch, "homeassistant.helpers.service",
+                async_register_admin_service=lambda *args, **kwargs: None)
+    fake_module(monkeypatch, "homeassistant.helpers.entity_registry",
+                async_get=lambda hass: SimpleNamespace(async_get_entity_id=lambda *a: "media_player.test"))
+    oauth = fake_module(monkeypatch, "homeassistant.helpers.config_entry_oauth2_flow",
+                        async_get_config_entry_implementation=AsyncMock(return_value="implementation"),
+                        OAuth2Session=Mock())
+    fake_module(monkeypatch, "homeassistant.helpers.aiohttp_client",
+                async_get_clientsession=lambda hass: object())
+    fake_module(monkeypatch, "probatio", Optional=Vol.Optional, Required=Vol.Required,
+                All=Vol.All, Any=Vol.Any, In=Vol.In, Coerce=Vol.Coerce,
+                Range=Vol.Range, Length=Vol.Length, Schema=Vol.Schema)
+    fake_module(monkeypatch, "sfcore.coordinator",
+                SpotifyFlexCoordinator=Mock())
+    fake_module(monkeypatch, "sfcore.browse", browse=AsyncMock(return_value={"items": []}))
+    fake_module(monkeypatch, "sfcore.playback", play_uri=AsyncMock(return_value="device-a"))
+    for name in ("helpers", "services", "websocket", "diagnostics", "__init__"):
+        monkeypatch.delitem(sys.modules, f"sfcore.{name}", raising=False)
+    helpers = importlib.import_module("sfcore.helpers")
+    services = importlib.import_module("sfcore.services")
+    websocket = importlib.import_module("sfcore.websocket")
+    diagnostics = importlib.import_module("sfcore.diagnostics")
+    integration = importlib.import_module("sfcore.__init__")
+    yield SimpleNamespace(helpers=helpers, services=services, websocket=websocket,
+                          diagnostics=diagnostics, integration=integration,
+                          ws_handlers=ws_handlers, oauth=oauth,
+                          HomeAssistantError=HomeAssistantError,
+                          ServiceValidationError=ServiceValidationError,
+                          ConfigEntryAuthFailed=ConfigEntryAuthFailed,
+                          ConfigEntryNotReady=ConfigEntryNotReady)
+    for name in ("helpers", "services", "websocket", "diagnostics", "__init__"):
+        sys.modules.pop(f"sfcore.{name}", None)
+
+
+def fake_entry(entry_id="a", state="loaded"):
+    return SimpleNamespace(entry_id=entry_id, state=state,
+                           title=entry_id, unique_id="user-" + entry_id,
+                           runtime_data=None, data={}, options={})
+
+
+def fake_hass(entries):
+    return SimpleNamespace(config_entries=SimpleNamespace(
+        async_entries=lambda domain: entries))
+
+
+def test_loaded_coordinators_excludes_unloaded_entries(ha_contract):
+    a, b = fake_entry("a"), fake_entry("b", "not_loaded")
+    a.runtime_data = SimpleNamespace(entry=a)
+    b.runtime_data = SimpleNamespace(entry=b)
+    assert ha_contract.helpers.loaded_coordinators(fake_hass([a, b])) == [a.runtime_data]
+
+
+@pytest.mark.parametrize("entries,entry_id,expected", [
+    ([], None, "Kein Spotify"),
+    ([fake_entry("a"), fake_entry("b")], None, "Mehrere Spotify"),
+    ([fake_entry("a")], "missing", "nicht geladen"),
+])
+def test_account_selection_rejects_ambiguous_or_missing(ha_contract, entries, entry_id, expected):
+    for entry in entries:
+        entry.runtime_data = SimpleNamespace(entry=entry)
+    with pytest.raises(ha_contract.ServiceValidationError, match=expected):
+        ha_contract.helpers.get_coordinator(fake_hass(entries), entry_id)
+
+
+def test_account_selection_uses_explicit_entry(ha_contract):
+    a, b = fake_entry("a"), fake_entry("b")
+    a.runtime_data, b.runtime_data = SimpleNamespace(entry=a), SimpleNamespace(entry=b)
+    assert ha_contract.helpers.get_coordinator(fake_hass([a, b]), "b") is b.runtime_data
+
+
+def test_setup_registers_static_card_and_commands(ha_contract, monkeypatch):
+    mod = ha_contract.integration
+    http = SimpleNamespace(async_register_static_paths=AsyncMock())
+    hass = SimpleNamespace(http=http)
+    services, websocket = Mock(), Mock()
+    monkeypatch.setattr(mod, "async_register_services", services)
+    monkeypatch.setattr(mod, "async_register_websocket", websocket)
+    assert run(mod.async_setup(hass, {})) is True
+    http.async_register_static_paths.assert_awaited_once()
+    assert http.async_register_static_paths.call_args.args[0][0][0] == "/spotify_flex/spotify-flex-card.js"
+    services.assert_called_once_with(hass)
+    websocket.assert_called_once_with(hass)
+
+
+def test_setup_entry_missing_oauth_credentials_is_not_ready(ha_contract):
+    ha_contract.oauth.async_get_config_entry_implementation.side_effect = RuntimeError("missing")
+    with pytest.raises(ha_contract.ConfigEntryNotReady):
+        run(ha_contract.integration.async_setup_entry(object(), fake_entry()))
+
+
+def test_setup_entry_auth_failure_is_reauth(ha_contract, monkeypatch):
+    mod = ha_contract.integration
+    monkeypatch.setattr(mod, "SpotifyClient", lambda *args: SimpleNamespace(
+        profile=AsyncMock(side_effect=mod.SpotifyAuthError("expired", 401))))
+    with pytest.raises(ha_contract.ConfigEntryAuthFailed):
+        run(mod.async_setup_entry(object(), fake_entry()))
+
+
+def test_setup_entry_spotify_error_is_not_ready(ha_contract, monkeypatch):
+    mod = ha_contract.integration
+    monkeypatch.setattr(mod, "SpotifyClient", lambda *args: SimpleNamespace(
+        profile=AsyncMock(side_effect=SpotifyError("offline", 503))))
+    with pytest.raises(ha_contract.ConfigEntryNotReady):
+        run(mod.async_setup_entry(object(), fake_entry()))
+
+
+def test_setup_entry_success_forwards_and_registers_listener(ha_contract, monkeypatch):
+    mod = ha_contract.integration
+    entry = fake_entry()
+    entry.async_on_unload = Mock()
+    entry.add_update_listener = Mock(return_value=lambda: None)
+    api = SimpleNamespace(profile=AsyncMock(return_value={"id": "user-a"}))
+    monkeypatch.setattr(mod, "SpotifyClient", lambda *args: api)
+    coord = SimpleNamespace(async_config_entry_first_refresh=AsyncMock())
+    monkeypatch.setattr(mod, "SpotifyFlexCoordinator", lambda *args: coord)
+    forward = AsyncMock()
+    hass = SimpleNamespace(config_entries=SimpleNamespace(async_forward_entry_setups=forward))
+    assert run(mod.async_setup_entry(hass, entry)) is True
+    coord.async_config_entry_first_refresh.assert_awaited_once()
+    assert entry.runtime_data is coord
+    forward.assert_awaited_once_with(entry, mod.PLATFORMS)
+    entry.async_on_unload.assert_called_once()
+
+
+def test_unload_delegates_to_platforms(ha_contract):
+    unload = AsyncMock(return_value=True)
+    hass = SimpleNamespace(config_entries=SimpleNamespace(async_unload_platforms=unload))
+    entry = fake_entry()
+    assert run(ha_contract.integration.async_unload_entry(hass, entry)) is True
+    unload.assert_awaited_once_with(entry, ha_contract.integration.PLATFORMS)
+
+
+def test_options_update_triggers_reload(ha_contract):
+    reload = AsyncMock()
+    hass = SimpleNamespace(config_entries=SimpleNamespace(async_reload=reload))
+    run(ha_contract.integration._async_options_updated(hass, fake_entry("a")))
+    reload.assert_awaited_once_with("a")
+
+
+def test_services_register_expected_actions_and_response_modes(ha_contract, monkeypatch):
+    calls = []
+    hass = SimpleNamespace(services=SimpleNamespace(
+        async_register=lambda domain, name, handler, **kw: calls.append((domain, name, kw))))
+    monkeypatch.setattr(ha_contract.services, "async_register_admin_service",
+                        lambda *args, **kwargs: calls.append((args[1], args[2], kwargs)))
+    ha_contract.services.async_register_services(hass)
+    assert len(calls) == 15
+    assert {x[1] for x in calls} == {x[0] for x in ha_contract.services.SERVICES} | {"api_request"}
+    assert next(x for x in calls if x[1] == "search")[2]["supports_response"] == "only"
+
+
+def test_service_wrap_translates_spotify_errors(ha_contract, monkeypatch):
+    monkeypatch.setattr(ha_contract.services, "get_coordinator", lambda hass, entry: object())
+    wrapped = ha_contract.services._wrap(AsyncMock(side_effect=SpotifyError("blocked", 429)))
+    with pytest.raises(ha_contract.HomeAssistantError, match="blocked"):
+        run(wrapped(SimpleNamespace(hass=object(), data={})))
+
+
+def test_service_wrap_preserves_account_validation(ha_contract, monkeypatch):
+    def fail(hass, entry):
+        raise ha_contract.ServiceValidationError("Mehrere Spotify-Konten")
+    monkeypatch.setattr(ha_contract.services, "get_coordinator", fail)
+    with pytest.raises(ha_contract.ServiceValidationError, match="Mehrere"):
+        run(ha_contract.services._wrap(AsyncMock())(SimpleNamespace(hass=object(), data={})))
+
+
+def test_websocket_registers_nine_commands(ha_contract):
+    ha_contract.websocket.async_register_websocket(object())
+    assert len(ha_contract.ws_handlers) == 9
+
+
+@pytest.mark.parametrize("status,code", [(401, "unauthorized"), (403, "forbidden"),
+                                         (429, "rate_limited"), (500, "spotify_error")])
+def test_websocket_error_status_mapping(ha_contract, status, code):
+    connection = SimpleNamespace(send_error=Mock())
+    ha_contract.websocket._fail(connection, 7, SpotifyError("failure", status))
+    assert connection.send_error.call_args.args[:2] == (7, code)
+
+
+def test_websocket_guard_returns_success(ha_contract):
+    connection = SimpleNamespace(send_result=Mock(), send_error=Mock())
+    handler = ha_contract.websocket._guard(AsyncMock(return_value={"ok": True}))
+    run(handler(object(), connection, {"id": 3}))
+    connection.send_result.assert_called_once_with(3, {"ok": True})
+    connection.send_error.assert_not_called()
+
+
+def test_websocket_guard_translates_spotify_error(ha_contract):
+    connection = SimpleNamespace(send_result=Mock(), send_error=Mock())
+    handler = ha_contract.websocket._guard(AsyncMock(side_effect=SpotifyError("limit", 429)))
+    run(handler(object(), connection, {"id": 3}))
+    assert connection.send_error.call_args.args[1] == "rate_limited"
+    connection.send_result.assert_not_called()
+
+
+def test_websocket_accounts_only_loaded(ha_contract, monkeypatch):
+    entry = fake_entry()
+    coord = SimpleNamespace(entry=entry)
+    monkeypatch.setattr(ha_contract.websocket, "loaded_coordinators", lambda hass: [coord])
+    monkeypatch.setattr(ha_contract.websocket, "player_entity_id", lambda hass, c: "media_player.a")
+    connection = SimpleNamespace(send_result=Mock())
+    ha_contract.websocket.ws_accounts(object(), connection, {"id": 8})
+    result = connection.send_result.call_args.args[1]
+    assert result["accounts"][0]["entry_id"] == "a"
+    assert result["accounts"][0]["player"] == "media_player.a"
+
+
+def test_websocket_request_routes_to_explicit_account(ha_contract, monkeypatch):
+    api = SimpleNamespace(request=AsyncMock(return_value={"ok": True}))
+    coordinator = SimpleNamespace(api=api)
+    selected = []
+    monkeypatch.setattr(ha_contract.websocket, "get_coordinator",
+                        lambda hass, entry_id: selected.append(entry_id) or coordinator)
+    connection = SimpleNamespace(send_result=Mock(), send_error=Mock())
+    run(ha_contract.websocket.ws_request(object(), connection, {
+        "id": 1, "entry_id": "b", "method": "GET", "path": "/me"}))
+    assert selected == ["b"]
+    assert connection.send_result.call_args.args[1] == {"data": {"ok": True}}
+    api.request.assert_awaited_once()
+
+
+def test_diagnostics_redacts_credentials_and_excludes_device_ids(ha_contract):
+    entry = fake_entry()
+    entry.data = {"access_token": "secret-access", "refresh_token": "secret-refresh",
+                  "email": "secret@example.test", "auth_implementation": "secret-app"}
+    entry.runtime_data = SimpleNamespace(
+        data={"playback": {"is_playing": True, "device": {"type": "Speaker"}},
+              "item": {"type": "track"}},
+        api=SimpleNamespace(last_status=200, last_error=None, retry_after=0, request_count=2),
+        player_error=None, player_forbidden=False, device_error=None,
+        devices=[{"id": "private-device", "name": "Office", "type": "Speaker",
+                  "is_active": True, "is_restricted": False}])
+    result = run(ha_contract.diagnostics.async_get_config_entry_diagnostics(None, entry))
+    assert "private-device" not in str(result)
+    assert all(secret not in str(result) for secret in
+               ("secret-access", "secret-refresh", "secret@example.test", "secret-app"))
+    assert result["devices"][0]["type"] == "Speaker"
