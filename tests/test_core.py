@@ -7,6 +7,7 @@ import pytest
 from sfcore.api import (
     SpotifyAuthError, SpotifyClient, SpotifyError, SpotifyNoDevice, SpotifyRateLimited, valid_uri,
 )
+from sfcore.browse import browse
 from sfcore.normalize import normalize, normalize_page, unwrap
 
 FIX = Path(__file__).parent / "fixtures"
@@ -120,6 +121,83 @@ def client(responses, clock=None):
 
 def run(coro):
     return asyncio.run(coro)
+
+
+def _followed_artists_response(ids, after=None, has_next=False):
+    """Synthetic Spotify cursor page; never contacts the Spotify API."""
+    payload = {
+        "artists": {
+            "items": [
+                {"type": "artist", "id": ident, "uri": f"spotify:artist:{ident}", "name": ident}
+                for ident in ids
+            ],
+            "next": f"https://api.spotify.com/v1/me/following?after={after or 'missing'}"
+            if has_next else None,
+            "cursors": {"after": after} if after else {},
+        },
+    }
+    return FakeResp(200, json.dumps(payload))
+
+
+def test_followed_artists_cursor_pages_are_distinct_and_cached():
+    c, session = client([
+        _followed_artists_response(["A1", "A2"], "A2", True),
+        _followed_artists_response(["A3", "A4"], "A4", True),
+        _followed_artists_response(["A5"], has_next=False),
+    ])
+    first = run(browse(c, "synthetic-user", "artists", 0))
+    second = run(browse(c, "synthetic-user", "artists", 2))
+    third = run(browse(c, "synthetic-user", "artists", 4))
+    assert [[item["id"] for item in page["items"]] for page in (first, second, third)] == [
+        ["A1", "A2"], ["A3", "A4"], ["A5"],
+    ]
+    assert [page["offset"] for page in (first, second, third)] == [0, 2, 4]
+    assert [page["next_offset"] for page in (first, second, third)] == [2, 4, None]
+    assert [call[2]["params"].get("after") for call in session.calls] == [None, "A2", "A4"]
+    assert run(browse(c, "synthetic-user", "artists", 4)) == third
+    assert len(session.calls) == 3  # Previous cursor pages came from the GET cache.
+
+
+def test_followed_artists_missing_cursor_stops_pagination():
+    c, session = client([
+        _followed_artists_response(["A1", "A2"], has_next=True),
+    ])
+    first = run(browse(c, "synthetic-user", "artists", 0))
+    assert [item["id"] for item in first["items"]] == ["A1", "A2"]
+    assert first["next_offset"] is None
+    beyond = run(browse(c, "synthetic-user", "artists", 2))
+    assert beyond["items"] == []
+    assert beyond["next_offset"] is None
+    assert len(session.calls) == 1
+
+
+def test_followed_artists_repeated_cursor_stops_pagination():
+    c, session = client([
+        _followed_artists_response(["A1", "A2"], "A2", True),
+        _followed_artists_response(["A3", "A4"], "A2", True),
+    ])
+    second = run(browse(c, "synthetic-user", "artists", 2))
+    assert [item["id"] for item in second["items"]] == ["A3", "A4"]
+    assert second["next_offset"] is None
+    beyond = run(browse(c, "synthetic-user", "artists", 4))
+    assert beyond["items"] == [] and beyond["next_offset"] is None
+    assert len(session.calls) == 2
+
+
+def test_followed_artists_cursor_page_respects_429_and_cached_get():
+    clock = Clock()
+    c, session = client([
+        _followed_artists_response(["A1", "A2"], "A2", True),
+        FakeResp(429, "", {"Retry-After": "40"}),
+    ], clock)
+    first = run(browse(c, "synthetic-user", "artists", 0))
+    with pytest.raises(SpotifyRateLimited):
+        run(browse(c, "synthetic-user", "artists", 2))
+    assert c.retry_after == 40
+    with pytest.raises(SpotifyRateLimited):
+        run(browse(c, "synthetic-user", "artists", 2))
+    assert run(browse(c, "synthetic-user", "artists", 0)) == first
+    assert len(session.calls) == 2
 
 
 def test_no_redirects_and_auth_header_and_release():
