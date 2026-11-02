@@ -24,6 +24,7 @@ import logging
 import re
 import time
 from collections import OrderedDict
+from math import isfinite
 from typing import Any, Awaitable, Callable
 from urllib.parse import quote
 
@@ -231,6 +232,8 @@ class SpotifyClient:
             try:
                 wait = float(headers.get("Retry-After", 30))
             except (TypeError, ValueError):
+                wait = 30.0
+            if not isfinite(wait):
                 wait = 30.0
             wait = max(1.0, wait)
             self.blocked_until = self._clock() + wait
