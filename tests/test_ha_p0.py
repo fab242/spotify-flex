@@ -149,6 +149,98 @@ def test_duplicate_device_names_get_distinct_sources(ha_modules):
     assert c.source_options() == {"Living": "a", "Living (Speaker)": "b"}
 
 
+def test_three_identical_device_names_keep_all_ids_regardless_of_order(ha_modules):
+    mod, _, _ = ha_modules
+    c = coordinator(mod, FakeAPI())
+    c.devices = [
+        {**device("a", "Living"), "type": "Speaker"},
+        {**device("b", "Living"), "type": "Speaker"},
+        {**device("c", "Living"), "type": "Speaker"},
+    ]
+    expected = {
+        "a": "Living",
+        "b": "Living (Speaker)",
+        "c": "Living (Speaker 2)",
+    }
+    options = c.source_options()
+    assert {device_id: name for name, device_id in options.items()} == expected
+    assert len(options) == len(c.devices)
+    c.devices.reverse()
+    assert {device_id: name for name, device_id in c.source_options().items()} == expected
+
+
+def test_generated_labels_never_shadow_real_device_names(ha_modules):
+    mod, _, _ = ha_modules
+    c = coordinator(mod, FakeAPI())
+    c.devices = [
+        {**device("a", "Living"), "type": "Speaker"},
+        {**device("b", "Living"), "type": "Speaker"},
+        device("c", "Living (Speaker)"),
+        device("d", "Living (Speaker 2)"),
+    ]
+    labels = {device_id: name for name, device_id in c.source_options().items()}
+    assert labels == {
+        "a": "Living",
+        "b": "Living (Speaker 3)",
+        "c": "Living (Speaker)",
+        "d": "Living (Speaker 2)",
+    }
+    c.devices.reverse()
+    assert {device_id: name for name, device_id in c.source_options().items()} == labels
+
+
+def test_media_player_source_uses_exact_select_label(ha_modules, monkeypatch):
+    """Exercise the real player source property with lightweight HA import stubs."""
+    mod, _, AuthFailed = ha_modules
+    module(monkeypatch, "homeassistant.components", __path__=[])
+    class MediaBase:
+        def __init__(self, coordinator, *args):
+            self.coordinator = coordinator
+    feature_names = (
+        "PLAY PAUSE STOP NEXT_TRACK PREVIOUS_TRACK SEEK VOLUME_SET VOLUME_STEP "
+        "SHUFFLE_SET REPEAT_SET SELECT_SOURCE PLAY_MEDIA BROWSE_MEDIA MEDIA_ENQUEUE"
+    ).split()
+    features = SimpleNamespace(**{name: 1 << index for index, name in enumerate(feature_names)})
+    media_classes = "TRACK EPISODE ALBUM ARTIST PLAYLIST PODCAST DIRECTORY".split()
+    module(
+        monkeypatch, "homeassistant.components.media_player",
+        BrowseError=Exception, BrowseMedia=type("BrowseMedia", (), {}),
+        MediaClass=SimpleNamespace(**{name: name for name in media_classes}),
+        MediaPlayerEnqueue=SimpleNamespace(ADD="add", NEXT="next"),
+        MediaPlayerEntity=type("MediaPlayerEntity", (), {}),
+        MediaPlayerEntityFeature=features,
+        MediaPlayerState=SimpleNamespace(IDLE="idle", OFF="off", PLAYING="playing", PAUSED="paused"),
+        MediaType=SimpleNamespace(PODCAST="podcast", MUSIC="music"),
+        RepeatMode=SimpleNamespace(OFF="off", ALL="all", ONE="one"),
+    )
+    monkeypatch.setattr(sys.modules["homeassistant.core"], "callback", lambda f: f, raising=False)
+    module(monkeypatch, "homeassistant.exceptions", ConfigEntryAuthFailed=AuthFailed,
+           HomeAssistantError=type("HomeAssistantError", (Exception,), {}),
+           ServiceValidationError=type("ServiceValidationError", (Exception,), {}))
+    module(monkeypatch, "homeassistant.helpers.entity_platform",
+           AddEntitiesCallback=type("AddEntitiesCallback", (), {}))
+    module(monkeypatch, "sfcore.browse", ROOT="root", browse=lambda *args: None)
+    module(monkeypatch, "sfcore.entity", SpotifyFlexEntity=MediaBase)
+    monkeypatch.delitem(sys.modules, "sfcore.media_player", raising=False)
+    try:
+        media_player = importlib.import_module("sfcore.media_player")
+        c = coordinator(mod, FakeAPI())
+        c.devices = [
+            {**device("a", "Living"), "type": "Speaker"},
+            {**device("b", "Living"), "type": "Speaker"},
+            {**device("c", "Living"), "type": "Speaker"},
+        ]
+        c.data = {"playback": {"is_playing": True, "device": {"id": "b", "name": "Living"}}}
+        player = media_player.SpotifyFlexPlayer(c)
+        assert player.source == "Living (Speaker)"
+        assert player.source in player.source_list
+        c.select_device("c")  # recent choice must win over stale playback data
+        assert player.source == "Living (Speaker 2)"
+        assert player.source in player.source_list
+    finally:
+        sys.modules.pop("sfcore.media_player", None)
+
+
 def test_no_connect_device_fails_without_write(ha_modules):
     mod, playback, _ = ha_modules
     api = FakeAPI()
