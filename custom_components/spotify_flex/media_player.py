@@ -126,7 +126,12 @@ class SpotifyFlexPlayer(SpotifyFlexEntity, MediaPlayerEntity):
 
     @property
     def source(self) -> str | None:
-        return self._device.get("name") or self.coordinator.device_name(self.coordinator.selected_device)
+        target = self.coordinator.target_device()
+        label = next(
+            (name for name, device_id in self.coordinator.source_options().items() if device_id == target),
+            None,
+        )
+        return label or self._device.get("name") or self.coordinator.device_name(self.coordinator.selected_device)
 
     @property
     def source_list(self) -> list[str]:
