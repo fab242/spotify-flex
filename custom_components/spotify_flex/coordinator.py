@@ -65,14 +65,22 @@ class SpotifyFlexCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return next((d["name"] for d in self.devices if d["id"] == device_id), None)
 
     def source_options(self) -> dict[str, str]:
-        """Display name -> device id; duplicate names get a suffix."""
-        result: dict[str, str] = {}
-        for dev in self.devices:
-            name = dev["name"]
-            if name in result:
-                name = f"{name} ({dev['type']})"
-            result[name] = dev["id"]
-        return result
+        """Unique display labels, assigned by device ID independent of API order."""
+        raw_names = {dev["name"] for dev in self.devices}
+        used: set[str] = set()
+        labels_by_id: dict[str, str] = {}
+        for dev in sorted(self.devices, key=lambda d: d["id"]):
+            base = dev["name"]
+            name = base
+            if name in used:
+                name = f"{base} ({dev['type']})"
+                suffix = 2
+                while name in used or name in raw_names:
+                    name = f"{base} ({dev['type']} {suffix})"
+                    suffix += 1
+            used.add(name)
+            labels_by_id[dev["id"]] = name
+        return {labels_by_id[dev["id"]]: dev["id"] for dev in self.devices}
 
     def target_device(self, explicit: str | None = None) -> str | None:
         """Device for a command: explicit > fresh selection > active > selected."""
