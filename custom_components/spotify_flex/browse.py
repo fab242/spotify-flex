@@ -32,6 +32,38 @@ def _with_nodes(page: dict, context_uri: str | None = None) -> dict:
     return page
 
 
+async def _followed_artists_page(api: SpotifyClient, offset: int) -> dict:
+    """Adapt Spotify's after-cursor pages to the existing numeric browse offsets."""
+    after: str | None = None
+    seen: set[str] = set()
+    passed = 0
+    while True:
+        page = await api.followed_artists(after=after)
+        count = len(page["items"]) + page["skipped"]
+        cursor = page.get("cursor")
+        can_continue = (
+            page["next_offset"] is not None
+            and isinstance(cursor, str)
+            and bool(cursor)
+            and cursor not in seen
+            and count > 0
+        )
+
+        if passed + count <= offset and can_continue:
+            passed += count
+            seen.add(cursor)
+            after = cursor
+            continue
+
+        if offset >= passed + count:
+            page["items"] = []  # Requested page is beyond the available cursor chain.
+        elif offset > passed:
+            page["items"] = page["items"][offset - passed:]
+        page["offset"] = offset
+        page["next_offset"] = passed + count if can_continue else None
+        return page
+
+
 async def browse(api: SpotifyClient, user_id: str, node: str | None, offset: int = 0) -> dict[str, Any]:
     node = (node or ROOT).strip()
     offset = max(0, int(offset or 0))
@@ -58,7 +90,7 @@ async def browse(api: SpotifyClient, user_id: str, node: str | None, offset: int
     elif node == "albums":
         page = await api.saved_albums(offset)
     elif node == "artists":
-        page = await api.followed_artists()
+        page = await _followed_artists_page(api, offset)
     elif node == "recent":
         page = await api.recently_played()
     elif node == "top_tracks":
