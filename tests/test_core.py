@@ -149,6 +149,46 @@ def test_rate_limit_blocks_and_serves_stale_cache():
     assert c.retry_after == 0
 
 
+@pytest.mark.parametrize("header", ["Infinity", "-Infinity", "NaN", "1e309"])
+def test_nonfinite_retry_after_uses_safe_fallback(header):
+    """Bad Spotify headers must not cause exceptions or an endless/short block."""
+    clock = Clock()
+    c, s = client([
+        FakeResp(429, "", {"Retry-After": header}),
+        FakeResp(200, json.dumps({"devices": []})),
+    ], clock)
+    with pytest.raises(SpotifyRateLimited) as error:
+        run(c.devices())
+    assert error.value.retry_after == 30.0
+    assert c.retry_after == 30.0
+    assert len(s.calls) == 1
+
+    with pytest.raises(SpotifyRateLimited):
+        run(c.devices())
+    assert len(s.calls) == 1  # No API request while the fallback block is active.
+    clock.t += 31
+    assert c.retry_after == 0
+    assert run(c.devices()) == []
+    assert len(s.calls) == 2
+
+
+def test_nonfinite_retry_after_never_retries_write():
+    clock = Clock()
+    c, s = client([
+        FakeResp(429, "", {"Retry-After": "Infinity"}),
+        FakeResp(200),
+    ], clock)
+    with pytest.raises(SpotifyRateLimited):
+        run(c.next())
+    assert len(s.calls) == 1
+    with pytest.raises(SpotifyRateLimited):
+        run(c.next())
+    assert len(s.calls) == 1
+    clock.t += 31
+    run(c.next())
+    assert len(s.calls) == 2
+
+
 def test_writes_are_never_retried():
     c, s = client([FakeResp(503, "")])
     with pytest.raises(SpotifyError):
