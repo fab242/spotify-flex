@@ -8,9 +8,18 @@ from sfcore.api import (
     SpotifyAuthError, SpotifyClient, SpotifyError, SpotifyNoDevice, SpotifyRateLimited, valid_uri,
 )
 from sfcore.browse import browse
+from sfcore.const import VERSION
 from sfcore.normalize import normalize, normalize_page, unwrap
 
 FIX = Path(__file__).parent / "fixtures"
+
+
+def test_manifest_version_matches_runtime_version():
+    root = Path(__file__).resolve().parents[1]
+    manifest = json.loads(
+        (root / "custom_components" / "spotify_flex" / "manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["version"] == VERSION
 
 
 # ---------------------------------------------------------------- normalize

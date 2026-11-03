@@ -18,13 +18,32 @@ mit Dashboard-Karte im hellen Neumorph-Stil.
   - API: *Web API*
   - Im Entwicklungsmodus das eigene Spotify-Konto unter *User Management* eintragen
 
-## Installation
+## Installation und Aktualisierung
 
-1. Ordner `custom_components/spotify_flex` nach `/config/custom_components/` kopieren
-   (oder dieses Repository in HACS als benutzerdefiniertes Repository hinzufügen).
-2. Home Assistant neu starten.
-3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → Spotify Flex*,
-   Client-ID und Client-Secret eingeben und mit Spotify anmelden.
+**HACS (bevorzugt für versionierte Updates):**
+
+1. HACS öffnen und dieses GitHub-Repository `fab242/spotify-flex` über
+   *Benutzerdefinierte Repositories* als Kategorie **Integration** hinzufügen,
+   sofern es für das von HACS verwendete GitHub-Konto erreichbar ist. Bei einem
+   privaten Repository müssen die notwendigen GitHub-Leserechte vorliegen;
+   ein in GitHub sichtbares Repository ist nicht automatisch auch in HACS sichtbar.
+2. Die Integration über HACS herunterladen bzw. eine **tatsächlich veröffentlichte**
+   Version installieren. **Wichtig:** Ein gemergter PR, ein neuer `main`-Commit
+   oder die Versionsangabe `1.0.1` allein erzeugt noch **kein** HACS-Update.
+   GitHub-Release/Tag und HACS-Verfügbarkeit vor der Installation prüfen.
+3. Vor einer Aktualisierung den vorhandenen Ordner
+   `/config/custom_components/spotify_flex/` sichern; nach der Installation
+   **Home Assistant Core neu starten**. Ein einfacher Integrations-Reload
+   lädt bereits importierten Python-Code nicht zuverlässig neu.
+4. Nach dem Neustart unter *Einstellungen → Geräte & Dienste* prüfen, ob
+   Spotify Flex geladen ist; Version, Geräteauswahl, Künstlerseiten und Logs
+   kontrollieren. Die separate HA-App *Spotify Flex* wird nicht mit aktualisiert.
+
+**Manuelle Alternative:** Den vollständigen Ordner `custom_components/spotify_flex`
+aus einem überprüften GitHub-Commit nach `/config/custom_components/` kopieren
+und Core neu starten. Beim erstmaligen Einrichten unter
+*Einstellungen → Geräte & Dienste → Integration hinzufügen → Spotify Flex*
+Client-ID und Client-Secret angeben und sich bei Spotify anmelden.
 
 ## Dashboard-Karte
 
@@ -32,7 +51,7 @@ Die Karte wird von der Integration selbst ausgeliefert. Ressource einmalig hinzu
 (*Einstellungen → Dashboards → ⋮ → Ressourcen*):
 
 ```
-/spotify_flex/spotify-flex-card.js?v=1.0.0   (JavaScript-Modul)
+/spotify_flex/spotify-flex-card.js?v=1.0.1   (JavaScript-Modul)
 ```
 
 ```yaml

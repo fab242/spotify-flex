@@ -7,7 +7,7 @@ Home-Assistant-Integration für Spotify mit eigener Mediensteuerung und Dashboar
 Die bestehende [README.md](README.md) und weitere bereits vorhandene Dateien sind für technische Details maßgeblich. Diese Datei ersetzt keine Projektdokumentation und ändert keine Laufzeitkonfiguration.
 
 ## Ziele und Umfang
-Weiterentwicklung und Fehlersuche der Home-Assistant-Integration `spotify_flex` (Version 1.0.0, Home Assistant ab 2026.6.0, HACS). Gearbeitet wird ausschließlich an der Integration.
+Weiterentwicklung und Fehlersuche der Home-Assistant-Integration `spotify_flex` (Version 1.0.1, Home Assistant ab 2026.6.0, HACS). Gearbeitet wird ausschließlich an der Integration.
 
 **Im Umfang:** `custom_components/spotify_flex/` inklusive der mitgelieferten Karte `spotify-flex-card.js`, `tests/`, Dokumentation und Changelog dieses Repositories.
 
