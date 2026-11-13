@@ -128,3 +128,10 @@ Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren.
 - [PR #19](https://github.com/fab242/spotify-flex/pull/19) wurde nach separater ausdrücklicher Freigabe in `main` gemergt: [Merge-Commit `3ee9b7980e82d919a0c28eb266a98b9aae66e4d5`](https://github.com/fab242/spotify-flex/commit/3ee9b7980e82d919a0c28eb266a98b9aae66e4d5). Ausschließlich `STATUS.md` und `NEXT_STEPS.md` geändert.
 - **Erfolgreiche PR-CI vor Merge** auf Head `4d4b243360f0ab265a91adf7b2e36bc94328c55e`: [HA-Matrix #41399346563](https://github.com/fab242/spotify-flex/actions/runs/41399346563) (HA 2026.6.0 und 2026.10.4) und [Bestands-CI #41399346559](https://github.com/fab242/spotify-flex/actions/runs/41399346559) (Python und JavaScript).
 - **`main`-Push-CI nach PR #19 nicht verifiziert:** Die verfügbare Workflow-Abfrage liefert keine nachgewiesenen Push-Läufe; die Commit-Statusabfrage lieferte keine Einträge. Daraus folgt weder ein Erfolg noch ein Fehler der Push-CI. Kein HA-Live-Eingriff; das bekannte HA-Diagnosehüllen-Risiko bleibt offen.
+
+## Signierter Release – Vorbereitung (2026-11-13, Branch `feat/signed-release-workflow`, nicht gemergt)
+
+- Auf dem Entwicklungsbranch ergänzt: `release_tools/`, `tests_release/`, `requirements-release-signing.lock`, `.github/workflows/release.yml`, `.github/workflows/release-checks.yml`; `docs/RELEASE.md` beschreibt den Ablauf. Vorlage: `fab242/Delivery` @ `c28d153`.
+- Lokal geprüft (Python 3.12, hash-gepinnte Wheels): 75 Offline-Tests in `tests_release/` bestanden; ZIP-Bau aus dem echten Integrationsordner (24 Dateien) erfolgreich; eine mit `openssl` und einem Wegwerf-Testschlüssel signierte Freigabe wird angenommen, mit dem gepinnten Fingerprint abgelehnt.
+- Nicht geschehen: kein Tag, kein Draft, kein Workflow-Lauf, keine Signatur, kein Sigstore-Eintrag, kein Release, keine Ruleset- oder Branch-Schutz-Änderung, kein Home-Assistant-Eingriff. `hacs.json`, Integrationscode und bestehende Tests sind unverändert.
+- Offen vor dem ersten Lauf: Tag-Ruleset und Schutz von `main` (siehe `docs/RELEASE.md`).

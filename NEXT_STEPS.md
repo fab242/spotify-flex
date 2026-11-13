@@ -63,3 +63,12 @@
 
 - [x] [PR #19](https://github.com/fab242/spotify-flex/pull/19) nach separater Freigabe in `main` gemergt: [Merge-Commit `3ee9b7980e82d919a0c28eb266a98b9aae66e4d5`](https://github.com/fab242/spotify-flex/commit/3ee9b7980e82d919a0c28eb266a98b9aae66e4d5). Nur `STATUS.md` und `NEXT_STEPS.md`; PR-CI auf Head `4d4b243360f0ab265a91adf7b2e36bc94328c55e` erfolgreich: [HA-Matrix #41399346563](https://github.com/fab242/spotify-flex/actions/runs/41399346563), [Bestands-CI #41399346559](https://github.com/fab242/spotify-flex/actions/runs/41399346559).
 - [ ] **`main`-Push-CI nach PR #19 nicht verifiziert:** Für `3ee9b7980e82d919a0c28eb266a98b9aae66e4d5` konkrete GitHub-Actions-`push`-Läufe prüfen. Die PR-Workflow-Abfrage und leere Commit-Statusdaten beweisen weder Erfolg noch Fehler.
+
+## Signierter Release (Vorbereitung, 2026-11-13)
+
+- [x] Release-Werkzeuge, Offline-Tests und Workflow nach dem Delivery-Muster auf Branch `feat/signed-release-workflow` vorbereitet (Draft-PR; lokal 75 Offline-Tests bestanden).
+- [ ] PR-CI prüfen und PR reviewen; Merge nur nach eigener ausdrücklicher Freigabe.
+- [ ] Deploy-Key für das Tag-Verfahren, Tag-Ruleset `v*` und Schutz von `main` einrichten (jeweils eigene Freigabe); vorher darf `release.yml` nicht gestartet werden.
+- [ ] Freigabe-Helfer `tools/release_approve.py` in `fab242/MCP` um Draft-ID und Asset-ID erweitern (eigener Auftrag im MCP-Repository).
+- [ ] Erste signierte Version festlegen (neue Version nach `1.0.1`), Probelauf planen; Tag, Draft, Workflow-Start und Veröffentlichung jeweils mit eigener Freigabe.
+- [ ] Bridge-Policy, Planer-Eintrag und Home-Assistant-Aktualisierung als eigene Live-Stufe.

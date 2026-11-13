@@ -1,28 +1,84 @@
-# Release (Entwurf)
+# Signierter Release (Release Contract v1)
 
-Status: **Entwurf, noch kein Release-Verfahren eingerichtet.** Dieses Dokument beschreibt den geplanten Ablauf. Kein Workflow, kein Tag, keine Ruleset-Änderung sind in diesem Stand vorhanden.
+Stand 2026-11-13: Werkzeuge, Tests und Workflow sind vorbereitet. Es wurde **kein** Tag gesetzt, kein Draft angelegt, kein Asset hochgeladen, nichts signiert und nichts veröffentlicht. Der Workflow darf erst gestartet werden, wenn Tag-Schutz und Schutz von `main` eingerichtet sind (siehe unten).
 
-## Ist-Stand
-- Version im Manifest `custom_components/spotify_flex/manifest.json`: 1.0.1.
-- Tag `v1.0.1` vorhanden, Release „Spotify Flex 1.0.1“ (3. November 2026) ohne Assets. Der Release wurde manuell angelegt und ist nicht über einen Workflow erzeugt.
-- Workflows: `ci.yml` (Tests bei Push und PR auf `main`, kein Build, kein Publish), `ha-diagnostics-e2e.yml` (HA-Diagnostics gegen zwei HA-Versionen). Keiner davon veröffentlicht ein Release.
-- Branch `main` ist nicht geschützt; keine Rulesets vorhanden.
+Herkunft: Die Werkzeuge stammen aus `fab242/Delivery` (Stand `c28d153`), wo damit der Release `v0.13.3` signiert wurde. Angepasst wurden Repository, Integrationsordner, Asset-Name, Freigabe-Domäne und die zusätzliche Prüfung von `const.py`; neu ist der Befehl `approval-payload`.
 
-## Geplanter Ablauf (Zielzustand)
-Angelehnt an das Muster aus `fab242/Delivery` (`docs/RELEASE.md`), aber ohne Home-Assistant-Live-Schritt.
+## Bestandteile
+- `release_tools/` – Offline-Werkzeuge (ZIP bauen, Freigabe-Nutzlast erzeugen, Manifest erzeugen, Freigabe und Signatur prüfen). Kein Zugriff auf GitHub-Schreibfunktionen.
+- `.github/workflows/release.yml` – nur `workflow_dispatch` auf einem Tag `v<MAJOR.MINOR.PATCH>`; vier Jobs: `snapshot` (liest den Draft genau einmal), `authorize` (ohne OIDC), `sign` (einziger Job mit `id-token: write`), `verify` (ohne OIDC).
+- `.github/workflows/release-checks.yml` – Offline-Tests bei Pull Requests, die Release-Dateien oder den Integrationsordner berühren (Check `release-tools`).
+- `requirements-release-signing.lock` – hash-gepinnte Wheels (sigstore, jsonschema, cryptography; Python 3.12, Linux x86_64), unveränderte Kopie des in Delivery geprüften Locks.
+- `tests_release/` – Offline-Tests für alles oben.
 
-1. Version im Manifest setzen und mit dem Tag abgleichen (`v<VERSION>`).
-2. Tag über das Tag-Verfahren mit Deploy-Key setzen; Ruleset `v*` schützt Tags vor Änderung und Löschung.
-3. Release-Workflow `release.yml` (nur manuell auslösbar) erzeugt ein ZIP des Integrationsordners `custom_components/spotify_flex/` samt Manifest und Prüfsumme.
-4. Freigabe über einen gemeinsamen Freigabe-Schlüssel für alle Projekte; die Freigabe-Nutzlast bindet Repo, Tag und Commit.
-5. Nachkontrolle: ZIP-Asset und Prüfsumme prüfen, Release erst danach veröffentlichen.
-6. Branch-Schutz `main`: PR-Pflicht, Pflicht-Checks aus `ci.yml`, keine Umgehung außer dem Deploy-Key-Pfad für Tags.
+## Artefakte je Release
+- `spotify-flex-<version>.zip`: Inhalt von `custom_components/spotify_flex/` aus den **committeten Git-Objekten** des Tags (nie aus dem Arbeitsverzeichnis; Symlinks, Submodule, `.env`/`*.pem`/`secrets.yaml` u. Ä. werden abgelehnt), unkomprimiert und deterministisch. Die Dateien liegen im ZIP-Wurzelverzeichnis (HACS-Layout, ohne Präfix `custom_components/spotify_flex/`). **Das hochzuladende ZIP muss mit diesem Befehl entstehen:**
+  `python3 -m release_tools.cli build-zip --tag v<version> --rev refs/tags/v<version> --commit <voller-40-stelliger-SHA> --output spotify-flex-<version>.zip`
+  Der Befehl gibt den Digest `sha256:…` aus. Nur stabile Tags `vMAJOR.MINOR.PATCH` sind zulässig (keine Vorabversionen, kein `+build`).
+- `release-manifest.json` (Release Contract v1, Ziel `ha_integration`, `restart_required: true`, `rollback.supported: false`, `requires_backup: true`) und `release-manifest.sigstore.json` (Sigstore-Bundle).
+- Der Tag, die Version in `custom_components/spotify_flex/manifest.json` und `VERSION` in `const.py` müssen übereinstimmen; `min_ha_version` kommt aus `hacs.json`.
 
-## Nicht Teil dieses Entwurfs
-- Kein Home-Assistant-Update oder Live-Eingriff. Ein GitHub-Release erzeugt keine Installation in Home Assistant.
-- Kein Hintergrund-Sync, keine automatische Veröffentlichung bei Push.
+## Identität (muss später zur Bridge-Policy passen)
+`repository = fab242/spotify-flex`, `workflow = .github/workflows/release.yml`, `event = workflow_dispatch`, Ref `refs/tags/v<version>`, Commit = Tag-Commit, Projektschlüssel `spotify-flex`. Bridge-Policy und Planer-Eintrag gehören in eine eigene Live-Stufe.
 
-## Offene Punkte
-- Freigabe für den Release-Workflow (Umfang, Schlüssel-Pin, Ruleset) steht aus.
-- Umgang mit dem bestehenden Release `v1.0.1` ohne Asset (unverändert lassen, bis die Pipeline steht).
-- Rotation des gemeinsamen Schlüssels: nur anlassbezogen, Restrisiko bewusst akzeptiert.
+## Vertrauensanker
+`TRUSTED_APPROVER_ED25519_PUBLIC_KEY_SHA256` in `release_tools/lib.py` pinnt den SHA-256 des rohen öffentlichen Ed25519-Freigabeschlüssels (Fingerprint `f24125d2c0e4cc744b293690f9223664d97496c3336824b783e93bc1c36c2162`). Nach Entscheidung des Eigentümers vom 2026-11-13 ist das **ein gemeinsamer Schlüssel für alle Release-Projekte** (ohne feste Rotation, nur anlassbezogen). Damit eine Freigabe trotzdem nie projektübergreifend gilt, sind Domäne (`SPOTIFY-FLEX-RELEASE-EXTERNAL-APPROVAL-V1`) und Zweck projektspezifisch; Tests weisen nach, dass Freigaben mit den Domänen von Delivery und flex-lyrics-aligner hier abgelehnt werden.
+
+Der private Schlüssel liegt nur verschlüsselt beim Eigentümer, nie in diesem Repository, einem Workflow oder einem Chat. Der gepinnte Wert darf nie aus Workflow-Eingaben, Variablen oder der Umgebung kommen; eine Änderung braucht einen eigenen PR. Das Pinnen ist keine Signatur- oder Veröffentlichungsfreigabe: Jeder Lauf braucht eine frische, höchstens 15 Minuten gültige Freigabe.
+
+## Harte Voraussetzung: Tag-Schutz und Schutz von `main` (noch NICHT eingerichtet)
+GitHub führt den Workflow in der Fassung des Tag-Commits aus. Wer ein Tag `v*` auf einen Commit mit manipuliertem `release.yml` setzen und den Workflow starten kann, erhält ein Sigstore-Zertifikat mit der erwarteten Identität. Deshalb müssen **vor dem ersten Lauf** aktiv sein:
+- ein Tag-Ruleset für `refs/tags/v*` (Erstellen, Ändern, Löschen gesperrt; Ausnahme nur für den Deploy-Key des Tag-Verfahrens, keine Ausnahme für Agenten oder Connectoren),
+- ein Schutz für `main` (Pull-Request-Pflicht, Pflicht-Checks, keine Umgehung).
+
+Beides sind Repository-Einstellungen mit jeweils eigener ausdrücklicher Freigabe. „Sigstore-verifiziert“ allein ist keine Autorisierung; die Freigabe liegt zusätzlich im gepinnten Ed25519-Schlüssel und später im Digest-Pin des Planers.
+
+Hinweis für Pflicht-Checks: `release-tools` läuft nur bei Pull Requests, die Release-Dateien oder den Integrationsordner berühren. Als Pflicht-Check für `main` eignen sich deshalb die beiden Jobs aus `ci.yml`, die bei jedem Pull Request laufen.
+
+## Voraussetzungen am Draft-Release (werden vom Workflow erzwungen)
+- Das Tag ist ein leichtgewichtiges Commit-Tag auf genau dem Lauf-Commit (wird live über den Tag-Ref geprüft). `target_commitish` des Drafts darf der volle 40-stellige SHA oder `main` sein; die Commit-Bindung hängt nicht an diesem Feld.
+- `draft: true`, `prerelease: false`, genau ein Asset `spotify-flex-<version>.zip` im Zustand `uploaded` mit serverseitigem SHA-256-Digest.
+- Draft-Sichtbarkeit: Ein `GITHUB_TOKEN` mit nur Lesezugriff auf `contents` bekommt für Drafts HTTP 403 (in `fab242/Delivery` gemessen, Probe-Lauf 42829661696). Deshalb liest der Job `snapshot` den Draft **einmal** per GET (Schreibscope auf `contents`, nur dieser Job; kein Checkout, kein OIDC, keine Secrets, keine Schreibaufrufe, Größenlimit 1 MiB) und gibt das JSON als Artefakt (1 Tag) an die anderen Jobs weiter, die nur Lesezugriff haben. Der Probe-Workflow aus Delivery wurde nicht übernommen.
+- Restrisiko: Der Draft-Snapshot entsteht vor `authorize` und wird von `sign`/`verify` wiederverwendet. Ändert jemand mit Schreibrechten das Asset danach, bleibt das Manifest an Asset-ID und Digest gebunden und das ZIP wird unabhängig aus dem Tag nachgebaut. Beim Veröffentlichen und später in Bridge/Installer ist das Asset erneut gegen das Manifest zu prüfen.
+
+## Ablauf für einen Release (jeder Schritt mit eigener Freigabe, siehe Freigabeleiter)
+1. Version in `manifest.json` und `const.py` anheben, Changelog ergänzen, per Pull Request nach `main`.
+2. Leichtgewichtiges Tag `v<version>` auf den gemergten Commit setzen (Tag-Verfahren mit Deploy-Key).
+3. ZIP mit dem Befehl oben bauen, Digest notieren.
+4. Draft-Release für das Tag anlegen und genau dieses ZIP hochladen; Draft-ID und Asset-ID notieren.
+5. Freigabe-Nutzlast erzeugen (signiert nichts, 15 Minuten gültig):
+   `python3 -m release_tools.cli approval-payload --tag v<version> --commit <SHA> --digest sha256:<…> --release-id <Draft-ID> --asset-id <Asset-ID> --output approval.json --sign-input approval-to-sign.bin`
+   Die Ausgabe ist der Wert für `approval_payload_b64`.
+6. Offline mit dem Freigabeschlüssel signieren und lokal prüfen:
+   `openssl pkeyutl -sign -inkey <approver.pem> -rawin -in approval-to-sign.bin -out approval.sig`
+   `openssl pkeyutl -verify -pubin -inkey <approver.pub.pem> -rawin -in approval-to-sign.bin -sigfile approval.sig`
+   Werte für die beiden übrigen Eingaben:
+   `python3 -c "import base64,sys;print(base64.urlsafe_b64encode(open(sys.argv[1],'rb').read()).decode().rstrip('='))" approval.sig`
+   `python3 -c "import base64,subprocess,sys;d=subprocess.run(['openssl','pkey','-pubin','-in',sys.argv[1],'-outform','DER'],capture_output=True,check=True).stdout;print(base64.urlsafe_b64encode(d[-32:]).decode().rstrip('='))" <approver.pub.pem>`
+7. Workflow „Signed release“ auf dem Tag starten: Draft-ID, Asset-ID, die drei Freigabewerte und `I_AUTHORIZE_PUBLIC_SIGSTORE_LOG`. Der Eintrag im öffentlichen Rekor-Log ist unumkehrbar.
+8. Manifest und Bundle aus dem Artefakt `spotify-flex-release-signed-verified` in den Draft hochladen und den Release veröffentlichen.
+
+Der Freigabe-Helfer `tools/release_approve.py` aus `fab242/MCP` fasst die Schritte 5 und 6 zusammen, unterstützt derzeit aber nur die Nutzlast des Aligners (ohne Draft-ID und Asset-ID). Bis er erweitert ist, gelten die Befehle oben.
+
+## Freigabe-Nonce
+Die Nonce der externen Freigabe ist kein Replay-Speicher. Ein Wiederholen innerhalb der 15 Minuten erzeugt bei identischem Draft dasselbe Manifest. Der `verify`-Job prüft Scope und Signatur erneut, aber nicht mehr das Ablaufdatum (eine bereits ins Rekor-Log geschriebene Signatur soll nicht verworfen werden).
+
+## Freigabeleiter (jeweils eigene ausdrückliche Freigabe)
+1. Merge des Pull Requests mit Werkzeugen und Workflow nach `main` (enthält das Pinnen des Fingerprints).
+2. Deploy-Key, Tag-Ruleset und Schutz von `main`.
+3. Versions-PR, Tag `v<version>` und Draft-Release mit ZIP.
+4. Workflow-Start inkl. öffentlicher Offenlegung im Rekor-Log mit extern signierter Freigabe (an Tag, Commit, Draft-ID, Asset-ID und ZIP-SHA-256 gebunden).
+5. Hochladen von Manifest und Bundle, Veröffentlichung des Releases.
+6. Bridge-Policy, Planer-Eintrag und Home-Assistant-Aktualisierung (separate Live-Freigaben).
+
+## Bestehender Release v1.0.1
+Der Tag `v1.0.1` und der manuell angelegte Release „Spotify Flex 1.0.1“ (ohne Assets) bleiben unverändert. Der Tag zeigt auf einen Commit ohne `release.yml`, deshalb kann der Workflow darauf nicht laufen. Der erste signierte Release braucht eine neue Version.
+
+## Nicht Teil dieses Verfahrens
+Ein GitHub-Release ist keine Installation: HACS-Download, Dateiänderungen, Reload oder Neustart in Home Assistant sind eigene Schritte mit eigener Live-Freigabe. `hacs.json` wurde nicht geändert (kein `zip_release`).
+
+## Datenschutz
+ZIP und Manifest enthalten nur den Integrationscode; der Build bricht bei erkennbaren Zugangsdaten ab. Keine OAuth-Secrets, Spotify-Tokens oder Kontodaten einchecken.
+
+## Tests
+`python3 -m unittest discover -s tests_release -t .` (benötigt `cryptography` und `jsonschema`; keine Home-Assistant-Testumgebung nötig). Die bestehenden Tests unter `tests/` und `ha_tests/` sind davon unabhängig.
