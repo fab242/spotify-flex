@@ -72,7 +72,8 @@
 - [x] Erster signierter Release `v1.0.2` (PR #28) mit Tag, Draft, Workflow-Lauf 43582866740 und Veröffentlichung abgeschlossen; `docs/RELEASE.md` aktualisiert (PR #29).
 - [x] Freigabe-Helfer in `fab242/MCP`: Option `--dry-run` und Checkliste für die Browser-Schritte (MCP PR #64, gemergt).
 - [x] Bridge-Policy, Planer-Eintrag, HA-Ausführer-Erweiterung (MCP PR #65) und Installation von `v1.0.2` in Home Assistant über die HA-App erledigt (2026-11-14, je eigene Live-Freigabe); HA danach neu gestartet und lesend geprüft.
-- [ ] Rollback-Rundlauf für spotify-flex (zurück auf 1.0.1 und wieder vor) – eigene Live-Freigabe.
-- [ ] Aufräumen der Sicherungen auf dem HA- und dem Unraid-System – jeder Löschschritt mit eigener Freigabe.
+- [x] Rollback-Rundlauf für spotify-flex (1.0.2 → 1.0.1 → 1.0.2, je mit HA-Neustart und lesender Prüfung) am 2026-11-14 bestanden.
+- [x] Bridge-Token der HA-App rotiert (2026-11-14), `check` danach `IDENTICAL`.
+- [x] Altlasten-Sicherungen auf HA und Unraid aufgeräumt (2026-11-14, je mit eigener Freigabe); die Backups des Ausführers und die heutigen Bridge-Sicherungen bleiben vorerst.
 - [ ] Zustand von `update.spotify_flex_flow_card_update` (`unavailable`) klären; gehört zur separaten Flow-Card.
 - [ ] Verfahren auf weitere Projekte übertragen (Welle 2).
