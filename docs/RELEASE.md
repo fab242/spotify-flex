@@ -1,6 +1,6 @@
 # Signierter Release (Release Contract v1)
 
-Stand 2026-11-13: Werkzeuge, Tests und Workflow sind vorbereitet. Es wurde **kein** Tag gesetzt, kein Draft angelegt, kein Asset hochgeladen, nichts signiert und nichts veröffentlicht. Der Workflow darf erst gestartet werden, wenn Tag-Schutz und Schutz von `main` eingerichtet sind (siehe unten).
+Stand 2026-11-14: Der erste signierte Release `v1.0.2` ist veröffentlicht (siehe „Erster signierter Release v1.0.2“). Tag-Schutz und Schutz von `main` sind eingerichtet. Bridge-Policy, Planer-Eintrag und Home-Assistant-Aktualisierung sind **nicht** erfolgt und bleiben eigene Live-Schritte.
 
 Herkunft: Die Werkzeuge stammen aus `fab242/Delivery` (Stand `c28d153`), wo damit der Release `v0.13.3` signiert wurde. Angepasst wurden Repository, Integrationsordner, Asset-Name, Freigabe-Domäne und die zusätzliche Prüfung von `const.py`; neu ist der Befehl `approval-payload`.
 
@@ -26,12 +26,12 @@ Herkunft: Die Werkzeuge stammen aus `fab242/Delivery` (Stand `c28d153`), wo dami
 
 Der private Schlüssel liegt nur verschlüsselt beim Eigentümer, nie in diesem Repository, einem Workflow oder einem Chat. Der gepinnte Wert darf nie aus Workflow-Eingaben, Variablen oder der Umgebung kommen; eine Änderung braucht einen eigenen PR. Das Pinnen ist keine Signatur- oder Veröffentlichungsfreigabe: Jeder Lauf braucht eine frische, höchstens 15 Minuten gültige Freigabe.
 
-## Harte Voraussetzung: Tag-Schutz und Schutz von `main` (noch NICHT eingerichtet)
+## Harte Voraussetzung: Tag-Schutz und Schutz von `main` (eingerichtet am 2026-11-14)
 GitHub führt den Workflow in der Fassung des Tag-Commits aus. Wer ein Tag `v*` auf einen Commit mit manipuliertem `release.yml` setzen und den Workflow starten kann, erhält ein Sigstore-Zertifikat mit der erwarteten Identität. Deshalb müssen **vor dem ersten Lauf** aktiv sein:
 - ein Tag-Ruleset für `refs/tags/v*` (Erstellen, Ändern, Löschen gesperrt; Ausnahme nur für den Deploy-Key des Tag-Verfahrens, keine Ausnahme für Agenten oder Connectoren),
 - ein Schutz für `main` (Pull-Request-Pflicht, Pflicht-Checks, keine Umgehung).
 
-Beides sind Repository-Einstellungen mit jeweils eigener ausdrücklicher Freigabe. „Sigstore-verifiziert“ allein ist keine Autorisierung; die Freigabe liegt zusätzlich im gepinnten Ed25519-Schlüssel und später im Digest-Pin des Planers.
+Beides sind Repository-Einstellungen mit jeweils eigener ausdrücklicher Freigabe. Eingerichtet sind die Rulesets `release-tags` (Tags `v*`: Erstellen, Ändern, Löschen gesperrt; Ausnahme nur für den Deploy-Key `spotify-flex-release-tag`) und `main-protection` (Pull-Request-Pflicht, Pflicht-Checks „Python tests“ und „JavaScript card smoke test“, Force-Push und Löschen gesperrt, kein Bypass). „Sigstore-verifiziert“ allein ist keine Autorisierung; die Freigabe liegt zusätzlich im gepinnten Ed25519-Schlüssel und später im Digest-Pin des Planers.
 
 Hinweis für Pflicht-Checks: `release-tools` läuft nur bei Pull Requests, die Release-Dateien oder den Integrationsordner berühren. Als Pflicht-Check für `main` eignen sich deshalb die beiden Jobs aus `ci.yml`, die bei jedem Pull Request laufen.
 
@@ -58,7 +58,11 @@ Hinweis für Pflicht-Checks: `release-tools` läuft nur bei Pull Requests, die R
 7. Workflow „Signed release“ auf dem Tag starten: Draft-ID, Asset-ID, die drei Freigabewerte und `I_AUTHORIZE_PUBLIC_SIGSTORE_LOG`. Der Eintrag im öffentlichen Rekor-Log ist unumkehrbar.
 8. Manifest und Bundle aus dem Artefakt `spotify-flex-release-signed-verified` in den Draft hochladen und den Release veröffentlichen.
 
-Der Freigabe-Helfer `tools/release_approve.py` aus `fab242/MCP` fasst die Schritte 5 und 6 zusammen, unterstützt derzeit aber nur die Nutzlast des Aligners (ohne Draft-ID und Asset-ID). Bis er erweitert ist, gelten die Befehle oben.
+Der Freigabe-Helfer `tools/release_approve.py` aus `fab242/MCP` fasst die Schritte 5 und 6 zusammen und unterstützt seit MCP PR #63 auch ZIP-Releases: `--release-id` und `--asset-id` sind dort Pflicht und werden mitsigniert. Er wurde für `v1.0.2` benutzt. Die manuellen Befehle oben bleiben als Rückfallweg gültig.
+
+**Achtung beim Probelauf:** Der Helfer fragt vor der Passphrase nach dem Tag. Wer ihn eintippt und die Passphrase eingibt, erzeugt eine echte, 15 Minuten gültige Freigabe. Für einen Abbruch ohne Signatur bei der Tag-Abfrage nur Enter drücken.
+
+**Browser-Schritte (Stand 2026-11-14):** Das Anlegen und Ändern von Releases per API ist in Claude-Code-Sitzungen gesperrt, und das Artefakt lässt sich dort nicht herunterladen. Draft anlegen (bestehendes Tag wählen, ZIP anhängen, „Save draft“), Artefakt `spotify-flex-release-signed-verified` herunterladen, Manifest und Bundle in den Draft hochladen und Veröffentlichen erfolgen im Browser. Die Adresse zum Bearbeiten eines Drafts (`…/releases/edit/untagged-<id>`) ändert sich nach jedem Speichern; die aktuelle Adresse steht auf der Releases-Seite.
 
 ## Freigabe-Nonce
 Die Nonce der externen Freigabe ist kein Replay-Speicher. Ein Wiederholen innerhalb der 15 Minuten erzeugt bei identischem Draft dasselbe Manifest. Der `verify`-Job prüft Scope und Signatur erneut, aber nicht mehr das Ablaufdatum (eine bereits ins Rekor-Log geschriebene Signatur soll nicht verworfen werden).
@@ -71,8 +75,15 @@ Die Nonce der externen Freigabe ist kein Replay-Speicher. Ein Wiederholen innerh
 5. Hochladen von Manifest und Bundle, Veröffentlichung des Releases.
 6. Bridge-Policy, Planer-Eintrag und Home-Assistant-Aktualisierung (separate Live-Freigaben).
 
+## Erster signierter Release v1.0.2
+- Tag `v1.0.2` (leichtgewichtig, per Deploy-Key) auf Commit `ad8e7734af630ce48b65736bdb2ccdadb14df8f4`.
+- Draft-Release `445184449`, Asset `747002628` (`spotify-flex-1.0.2.zip`, `sha256:efd7a445cafe9838239fffb8b0dd9f30de4f17bb8c132e28c96dd2960cdbb5c6`).
+- Workflow-Lauf `43582866740` (2026-11-14, `snapshot`, `authorize`, `sign`, `verify` erfolgreich), öffentlicher Sigstore-Eintrag.
+- Veröffentlicht am 2026-11-14 mit `release-manifest.json` und `release-manifest.sigstore.json`.
+- Bridge-Policy, Planer-Eintrag und Home-Assistant-Aktualisierung stehen aus.
+
 ## Bestehender Release v1.0.1
-Der Tag `v1.0.1` und der manuell angelegte Release „Spotify Flex 1.0.1“ (ohne Assets) bleiben unverändert. Der Tag zeigt auf einen Commit ohne `release.yml`, deshalb kann der Workflow darauf nicht laufen. Der erste signierte Release braucht eine neue Version.
+Der Tag `v1.0.1` und der manuell angelegte Release „Spotify Flex 1.0.1“ (ohne Assets) bleiben unverändert. Der Tag zeigt auf einen Commit ohne `release.yml`, deshalb kann der Workflow darauf nicht laufen. Der erste signierte Release ist deshalb `v1.0.2`.
 
 ## Nicht Teil dieses Verfahrens
 Ein GitHub-Release ist keine Installation: HACS-Download, Dateiänderungen, Reload oder Neustart in Home Assistant sind eigene Schritte mit eigener Live-Freigabe. `hacs.json` wurde nicht geändert (kein `zip_release`).
