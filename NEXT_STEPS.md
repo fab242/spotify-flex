@@ -70,6 +70,9 @@
 - [x] Deploy-Key für das Tag-Verfahren, Tag-Ruleset `release-tags` und Schutz von `main` (`main-protection`) eingerichtet.
 - [x] Freigabe-Helfer `tools/release_approve.py` in `fab242/MCP` um Draft-ID und Asset-ID erweitert (unterstützt auch ZIP-Releases).
 - [x] Erster signierter Release `v1.0.2` (PR #28) mit Tag, Draft, Workflow-Lauf 43582866740 und Veröffentlichung abgeschlossen; `docs/RELEASE.md` aktualisiert (PR #29).
-- [ ] Freigabe-Helfer in `fab242/MCP`: Option `--dry-run` (kein Erzeugen einer echten Freigabe) und Checkliste für die Browser-Schritte (eigener Auftrag im MCP-Repository).
-- [ ] Bridge-Policy, Planer-Eintrag und Home-Assistant-Aktualisierung für spotify-flex als eigene Live-Stufe (jeweils eigene Live-Freigabe).
+- [x] Freigabe-Helfer in `fab242/MCP`: Option `--dry-run` und Checkliste für die Browser-Schritte (MCP PR #64, gemergt).
+- [x] Bridge-Policy, Planer-Eintrag, HA-Ausführer-Erweiterung (MCP PR #65) und Installation von `v1.0.2` in Home Assistant über die HA-App erledigt (2026-11-14, je eigene Live-Freigabe); HA danach neu gestartet und lesend geprüft.
+- [ ] Rollback-Rundlauf für spotify-flex (zurück auf 1.0.1 und wieder vor) – eigene Live-Freigabe.
+- [ ] Aufräumen der Sicherungen auf dem HA- und dem Unraid-System – jeder Löschschritt mit eigener Freigabe.
+- [ ] Zustand von `update.spotify_flex_flow_card_update` (`unavailable`) klären; gehört zur separaten Flow-Card.
 - [ ] Verfahren auf weitere Projekte übertragen (Welle 2).
