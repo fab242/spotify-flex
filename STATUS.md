@@ -1,6 +1,6 @@
 # Projektstatus – Spotify Flex Integration
 
-**Stand: 2026-11-01** (`main` live geprüft @ `395d686d4f90aed1f946033432874f2b81904bfd`; PR #15 gemergt, PR #16 als separater NOT_LOADED-Diagnose-Fix offen; ältere Prüfstände unten sind historisch)
+**Stand: 2026-11-14** (Signierter Release `v1.0.2` veröffentlicht, siehe letzter Abschnitt; Angaben zu `main` im folgenden Klammertext sind der Prüfstand vom 2026-11-01) (`main` live geprüft @ `395d686d4f90aed1f946033432874f2b81904bfd`; PR #15 gemergt, PR #16 als separater NOT_LOADED-Diagnose-Fix offen; ältere Prüfstände unten sind historisch)
 
 ## Bestätigt
 - Das Projekt-Repository ist `fab242/spotify-flex`; Integrationsversion laut `manifest.json`: 1.0.0 (Changelog: 2026-10-13, kompletter Neuaufbau).
@@ -129,9 +129,12 @@ Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren.
 - **Erfolgreiche PR-CI vor Merge** auf Head `4d4b243360f0ab265a91adf7b2e36bc94328c55e`: [HA-Matrix #41399346563](https://github.com/fab242/spotify-flex/actions/runs/41399346563) (HA 2026.6.0 und 2026.10.4) und [Bestands-CI #41399346559](https://github.com/fab242/spotify-flex/actions/runs/41399346559) (Python und JavaScript).
 - **`main`-Push-CI nach PR #19 nicht verifiziert:** Die verfügbare Workflow-Abfrage liefert keine nachgewiesenen Push-Läufe; die Commit-Statusabfrage lieferte keine Einträge. Daraus folgt weder ein Erfolg noch ein Fehler der Push-CI. Kein HA-Live-Eingriff; das bekannte HA-Diagnosehüllen-Risiko bleibt offen.
 
-## Signierter Release – Vorbereitung (2026-11-13, Branch `feat/signed-release-workflow`, nicht gemergt)
+## Signierter Release v1.0.2 (2026-11-14, in `main`)
 
-- Auf dem Entwicklungsbranch ergänzt: `release_tools/`, `tests_release/`, `requirements-release-signing.lock`, `.github/workflows/release.yml`, `.github/workflows/release-checks.yml`; `docs/RELEASE.md` beschreibt den Ablauf. Vorlage: `fab242/Delivery` @ `c28d153`.
-- Lokal geprüft (Python 3.12, hash-gepinnte Wheels): 75 Offline-Tests in `tests_release/` bestanden; ZIP-Bau aus dem echten Integrationsordner (24 Dateien) erfolgreich; eine mit `openssl` und einem Wegwerf-Testschlüssel signierte Freigabe wird angenommen, mit dem gepinnten Fingerprint abgelehnt.
-- Nicht geschehen: kein Tag, kein Draft, kein Workflow-Lauf, keine Signatur, kein Sigstore-Eintrag, kein Release, keine Ruleset- oder Branch-Schutz-Änderung, kein Home-Assistant-Eingriff. `hacs.json`, Integrationscode und bestehende Tests sind unverändert.
-- Offen vor dem ersten Lauf: Tag-Ruleset und Schutz von `main` (siehe `docs/RELEASE.md`).
+- **Ergebnis:** Der erste signierte Release `v1.0.2` ist veröffentlicht (2026-11-14, ca. 11:06 Berlin). Tag `v1.0.2` → Commit `ad8e7734af630ce48b65736bdb2ccdadb14df8f4`; Release-ID 445184449.
+- **Assets (mit Digest):** `spotify-flex-1.0.2.zip` (137.422 B, sha256 `efd7a445cafe9838239fffb8b0dd9f30de4f17bb8c132e28c96dd2960cdbb5c6`), `release-manifest.json` (742 B, sha256 `6ecc4e8f81feb9b2b41171e32d19f6a47d0edbb8aa9cf4714b69b80e9d1686bd`), `release-manifest.sigstore.json` (11.487 B, sha256 `8bf5c93a0978c671248a6a5e08fe2a196e3bc1c4e2b4efc16c479681c1fcef86`).
+- **Workflow:** `release.yml` Lauf 43582866740, alle Jobs (snapshot, authorize, sign, verify) erfolgreich. Die externe Ed25519-Freigabe wurde mit dem gemeinsamen Freigabeschlüssel erzeugt (Fingerprint `f24125d2c0e4cc744b293690f9223664d97496c3336824b783e93bc1c36c2162`, 15 Minuten gültig). Der Sigstore-Eintrag im öffentlichen Rekor-Log ist unwiderruflich; dazu lag die ausdrückliche Zustimmung vor.
+- **Eingerichtet:** Deploy-Key für das Tag-Verfahren, Ruleset `release-tags` (Bypass nur Deploy-Key), Ruleset `main-protection` (PR-Pflicht, Checks „Python tests“ und „JavaScript card smoke test“, kein Bypass).
+- **Änderungen in `main`:** PR #28 (Version 1.0.2 in `const.py`, `manifest.json`, `PROJECT.md`, `CHANGELOG.md`), PR #29 (`docs/RELEASE.md` auf den echten Stand gebracht).
+- **Befunde:** Beim Probelauf entstand durch Eingabe von Tag und Passphrase eine echte Freigabe (nicht verwendet, abgelaufen, Arbeitsordner bereinigt); geplant ist eine `--dry-run`-Option im Freigabe-Helfer. Der manuelle Release `v1.0.1` (ohne Assets) blieb unverändert.
+- **Nicht geschehen:** kein Home-Assistant-Eingriff, keine Bridge-Policy, kein Planer-Eintrag, keine Aktualisierung über die Release-Bridge. Ein GitHub-Release ist keine HA-Installation.
