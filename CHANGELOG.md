@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+Versionsanhebung als Vorbereitung des ersten signierten Release. Keine Funktionsänderung.
+
+- Versionsangaben in `manifest.json`, `const.py` und `PROJECT.md` auf `1.0.2`
+
 ## 1.0.1
 
 Fehlerkorrektur-Release auf Basis der bereits nach `main` gemergten PRs:

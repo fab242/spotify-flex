@@ -1,7 +1,7 @@
 """Constants for Spotify Flex."""
 
 DOMAIN = "spotify_flex"
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 
 API_BASE = "https://api.spotify.com/v1"
 AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
