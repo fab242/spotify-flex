@@ -138,3 +138,11 @@ Nur bestätigte Änderungen und überprüfte Commits/PRs als erledigt markieren.
 - **Änderungen in `main`:** PR #28 (Version 1.0.2 in `const.py`, `manifest.json`, `PROJECT.md`, `CHANGELOG.md`), PR #29 (`docs/RELEASE.md` auf den echten Stand gebracht).
 - **Befunde:** Beim Probelauf entstand durch Eingabe von Tag und Passphrase eine echte Freigabe (nicht verwendet, abgelaufen, Arbeitsordner bereinigt); geplant ist eine `--dry-run`-Option im Freigabe-Helfer. Der manuelle Release `v1.0.1` (ohne Assets) blieb unverändert.
 - **Nicht geschehen:** kein Home-Assistant-Eingriff, keine Bridge-Policy, kein Planer-Eintrag, keine Aktualisierung über die Release-Bridge. Ein GitHub-Release ist keine HA-Installation.
+
+## Anbindung an die Release-Bridge und Installation in Home Assistant (2026-11-14)
+
+- **Eingerichtet (je mit eigener Live-Freigabe):** `spotify-flex` in der Bridge-Policy (Kandidat 1.0.2, Commit `ad8e7734…`, ZIP-Digest `sha256:efd7a445…`), im Planer und im Weiterleiter; Zugriff nur für Planer und HA-App. Der HA-Ausführer (MCP PR #65, App 0.2.0) kennt `spotify-flex` als Ziel `ha_integration` (Domain `spotify_flex`).
+- **Installation:** `custom_components/spotify_flex` wurde über die HA-App von 1.0.1 auf 1.0.2 aktualisiert (vorher Sicherung; Folgeprüfung `IDENTICAL`, 24 Dateien). Planer: `UP_TO_DATE`, `deployment_authorized` bleibt `false` (nur Planung).
+- **HA-Neustart und Prüfung (lesend):** HA nach Freigabe neu gestartet; danach alle 16 spotify_flex-Entitäten vorhanden, API-Status `connected`, Automation `morgenroutine_bei_abwesenheit_stoppen` und Skript `morgenroutine_fabian` vorhanden. Nicht gesondert geprüft: geladene Integrationsversion, Zahl der Config-Einträge; `update.spotify_flex_flow_card_update` steht auf `unavailable` (separate Flow-Card, Zustand vorher unbekannt).
+- **Nicht geschehen:** kein Rollback-Test, keine Aufräumarbeiten, keine Änderung an `ha-spotify-flex-app` oder `spotify-flex-flow-card`. Details und Befunde: MCP-Projektdokument U7e.
+

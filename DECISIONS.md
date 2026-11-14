@@ -10,5 +10,6 @@
 | 2026-11-13 | Der manuelle Release `v1.0.1` (ohne Assets) bleibt unverändert; der erste signierte Release bekommt eine neue Version | Der Tag `v1.0.1` enthält den Release-Workflow nicht; veröffentlichte Releases werden nicht nachträglich umgebaut |
 | 2026-11-14 | Der erste signierte Release ist `v1.0.2`; die öffentliche Sigstore-Protokollierung (unwiderruflicher Rekor-Eintrag) erfolgte nach ausdrücklicher Zustimmung | Erster Echtlauf des Release-Verfahrens; Zustimmung des Eigentümers vor dem Lauf |
 | 2026-11-14 | Die Copilot-Einstellung bleibt unverändert | Entscheidung des Eigentümers nach Prüfung der Option |
+| 2026-11-14 | spotify-flex wird über Bridge, Planer und HA-Ausführer an die signierte Release-Pipeline angebunden; `v1.0.2` wurde über die HA-App installiert, HA anschließend neu gestartet | Welle-1-Pilot; je Schritt eigene Live-Freigabe des Eigentümers |
 
 Weitere Entscheidungen nur mit belastbarem Kontext, Datum und Begründung ergänzen.
