@@ -276,6 +276,117 @@ async def test_full_diagnostics_envelope_privacy_boundaries(
     assert denied.status == HTTPStatus.UNAUTHORIZED
 
 
+@pytest.mark.parametrize("download_second", [False, True], ids=["first_entry", "second_entry"])
+async def test_real_http_two_entries_domain_issues_and_metadata(
+        diagnostics_setup, hass, hass_client, hass_read_only_access_token,
+        download_second):
+    """Characterize HA-owned domain-wide issues without claiming they are redacted."""
+    first = diagnostics_setup
+    second = _entry(loaded=False)
+    second.add_to_hass(hass)
+    assert first.entry_id != second.entry_id
+    entries = (first, second)
+    originals = [
+        (deepcopy(dict(entry.data)), deepcopy(dict(entry.options)))
+        for entry in entries
+    ]
+    issue_registry = ir.async_get(hass)
+    account_markers = {
+        "synthetic_first_account": "SYNTHETIC_FIRST_ISSUE_PRIVATE",
+        "synthetic_second_account": "SYNTHETIC_SECOND_ISSUE_PRIVATE",
+    }
+    for issue_id, marker in account_markers.items():
+        issue_registry.async_get_or_create(
+            domain=DOMAIN, issue_id=issue_id, is_fixable=False,
+            is_persistent=True, severity=ir.IssueSeverity.WARNING,
+            translation_key=issue_id,
+            data={"account_marker": marker},
+            translation_placeholders={"account_marker": marker},
+        )
+    transient_marker = "SYNTHETIC_TRANSIENT_ISSUE_PRIVATE"
+    issue_registry.async_get_or_create(
+        domain=DOMAIN, issue_id="synthetic_transient",
+        is_fixable=False, is_persistent=False,
+        severity=ir.IssueSeverity.WARNING, translation_key="synthetic_transient",
+        data={"account_marker": transient_marker},
+        translation_placeholders={"account_marker": transient_marker},
+    )
+    other_domain_marker = "SYNTHETIC_OTHER_DOMAIN_ISSUE_PRIVATE"
+    issue_registry.async_get_or_create(
+        domain="synthetic_unrelated_diagnostics",
+        issue_id="synthetic_other_domain",
+        is_fixable=False, is_persistent=True,
+        severity=ir.IssueSeverity.WARNING, translation_key="synthetic_other_domain",
+        data={"account_marker": other_domain_marker},
+        translation_placeholders={"account_marker": other_domain_marker},
+    )
+    issue_keys = [
+        (DOMAIN, issue_id)
+        for issue_id in (*account_markers, "synthetic_transient")
+    ]
+    issue_keys.append(("synthetic_unrelated_diagnostics", "synthetic_other_domain"))
+    originals_issues = {
+        key: deepcopy(issue_registry.issues[key].to_json()) for key in issue_keys
+    }
+
+    selected = second if download_second else first
+    unselected = first if download_second else second
+    client = await hass_client()
+    response = await client.get(
+        f"/api/diagnostics/config_entry/{selected.entry_id}"
+    )
+    assert response.status == HTTPStatus.OK
+    assert response.content_type == "application/json"
+    disposition = response.headers["Content-Disposition"]
+    assert selected.entry_id in disposition
+    assert unselected.entry_id not in disposition
+    assert disposition.endswith('.json"')
+    markers = (*PRIVATE_MARKERS, *account_markers.values(),
+               transient_marker, other_domain_marker)
+    assert all(marker not in disposition for marker in markers)
+
+    payload = await response.json()
+    assert set(payload) >= {
+        "home_assistant", "custom_components", "integration_manifest",
+        "setup_times", "data", "issues",
+    }
+    metadata = {
+        key: payload[key] for key in (
+            "home_assistant", "custom_components", "integration_manifest",
+            "setup_times",
+        )
+    }
+    assert all(isinstance(value, dict) for value in metadata.values())
+    assert all(marker not in str(metadata) for marker in markers)
+    assert all(marker not in str(payload["data"]) for marker in markers)
+    assert payload["data"]["entry"]["name"] == "**REDACTED**"
+
+    by_id = {issue["issue_id"]: issue for issue in payload["issues"]}
+    # HA selects by integration domain, not by the downloaded config entry.
+    # Both synthetic account markers remain in the HA-owned wrapper.
+    for issue_id, marker in account_markers.items():
+        assert by_id[issue_id]["data"]["account_marker"] == marker
+        assert by_id[issue_id]["translation_placeholders"]["account_marker"] == marker
+    assert "synthetic_other_domain" not in by_id
+    assert "synthetic_transient" in by_id
+    assert "data" not in by_id["synthetic_transient"]
+    assert "translation_placeholders" not in by_id["synthetic_transient"]
+    assert transient_marker not in str(payload)
+    assert other_domain_marker not in str(payload)
+
+    nonadmin = await hass_client(hass_read_only_access_token)
+    denied = await nonadmin.get(
+        f"/api/diagnostics/config_entry/{selected.entry_id}"
+    )
+    assert denied.status == HTTPStatus.UNAUTHORIZED
+    for entry, (saved_data, saved_options) in zip(entries, originals, strict=True):
+        assert dict(entry.data) == saved_data
+        assert dict(entry.options) == saved_options
+    assert {
+        key: issue_registry.issues[key].to_json() for key in issue_keys
+    } == originals_issues
+
+
 @pytest.mark.parametrize("state", [
     ConfigEntryState.NOT_LOADED,
     ConfigEntryState.SETUP_RETRY,
